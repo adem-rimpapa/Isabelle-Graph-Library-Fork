@@ -122,8 +122,8 @@ sublocale DFS_by_Iterator
 subsection \<open>State\<close>
 
 definition "DFS_it_state_assn st sti \<equiv>
-  (\<exists>\<^sub>AS. stack_assn S (imp_stack sti) * \<up>(stack_invar S) * \<up>(stack_abstract S = stack st)) *
-  seen_assn (seen st) (imp_seen sti) * nbs_assn (its st) (imp_its sti)"
+  (\<exists>\<^sub>AS. stack_assn S (imp_stack sti) * \<up>(stack_invar S) * \<up>(stack_abstract S = it_stack st)) *
+  seen_assn (it_seen st) (imp_seen sti) * nbs_assn (it_cursors st) (imp_its sti)"
 
 end
 
@@ -148,15 +148,15 @@ locale imp_DFS_by_Iterator_thms =
 begin
 
 lemma DFS_it_state_assnI:
-  "\<lbrakk>stack_invar S; stack_abstract S = stack st\<rbrakk> \<Longrightarrow>
-   stack_assn S (imp_stack sti) * seen_assn (seen st) (imp_seen sti) * nbs_assn (its st) (imp_its sti)
+  "\<lbrakk>stack_invar S; stack_abstract S = it_stack st\<rbrakk> \<Longrightarrow>
+   stack_assn S (imp_stack sti) * seen_assn (it_seen st) (imp_seen sti) * nbs_assn (it_cursors st) (imp_its sti)
    \<Longrightarrow>\<^sub>A DFS_it_state_assn st sti"
   unfolding DFS_it_state_assn_def by sep_auto
 
 lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_imperative_rule:
   "invar_it G st \<longrightarrow>
    <DFS_it_state_assn st sti> DFS_it_imperative t sti
-   <\<lambda>r. DFS_it_state_assn (DFS_it t st) sti * \<up>(r = DFS_state.return (DFS_it t st))>"
+   <\<lambda>r. DFS_it_state_assn (DFS_it t st) sti * \<up>(r = DFS_it_state.return (DFS_it t st))>"
 proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
   case (3 f)
   note IH = ht_cons_pre[OF DFS_it_state_assnI "3"[rule_format]]
@@ -166,23 +166,23 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
     assume I: "invar_it G st"
     have dom: "DFS_it_dom t st"
       using DFS_it_terminates[OF I] .
-    have K: "\<And>v tl. stack st = v # tl \<Longrightarrow> v \<in> K"
+    have K: "\<And>v tl. it_stack st = v # tl \<Longrightarrow> v \<in> K"
       using top_in_K[OF I] .
-    have nbs: "\<And>v tl. \<lbrakk>stack st = v # tl; nbs_has (its st) v\<rbrakk> \<Longrightarrow>
-               nbs_remaining (its st) v \<noteq> {} \<and> nbs_current (its st) v \<in> U"
+    have nbs: "\<And>v tl. \<lbrakk>it_stack st = v # tl; nbs_has (it_cursors st) v\<rbrakk> \<Longrightarrow>
+               nbs_remaining (it_cursors st) v \<noteq> {} \<and> nbs_current (it_cursors st) v \<in> U"
       using current_in_neighbourhood[OF I K] vertices_in_U by auto
-    have len: "DFS_it_call_1_conds t st \<Longrightarrow> length (stack st) < cap"
+    have len: "DFS_it_call_1_conds t st \<Longrightarrow> length (it_stack st) < cap"
       using DFS_it_push_length[OF I] vertices_cap by fastforce
     note facts = K nbs I[unfolded invar_it_def] stk.stack_is_empty stk.stack_top stk.stack_push
                  stk.stack_pop
     show "<?P> ?body <?Q>"
     proof (rule DFS_it_cases[of t st])
       assume c: "DFS_it_call_1_conds t st"
-      then obtain v tl where stack: "stack st = v # tl"
+      then obtain v tl where stack: "it_stack st = v # tl"
         by (auto simp: DFS_it_call_1_conds_def split: list.splits)
-      have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = nbs_current (its st) v # v # tl\<rbrakk> \<Longrightarrow>
-        <(stack_assn S (imp_stack sti) * seen_assn (seen_insert (nbs_current (its st) v) (seen st)) (imp_seen sti)
-         * nbs_assn (nbs_move (its st) v) (imp_its sti))> f t sti <?Q>"
+      have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = nbs_current (it_cursors st) v # v # tl\<rbrakk> \<Longrightarrow>
+        <(stack_assn S (imp_stack sti) * seen_assn (seen_insert (nbs_current (it_cursors st) v) (it_seen st)) (imp_seen sti)
+         * nbs_assn (nbs_move (it_cursors st) v) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(1)[OF I c]]
         by (simp add: DFS_it_simps(1)[OF dom c] DFS_it_upd1_def Let_def stack)
       show "<?P> ?body <?Q>"
@@ -190,11 +190,11 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
         by (sep_auto heap: IH' simp: facts stack DFS_it_call_1_conds_def)
     next
       assume c: "DFS_it_call_2_conds t st"
-      then obtain v tl where stack: "stack st = v # tl"
+      then obtain v tl where stack: "it_stack st = v # tl"
         by (auto simp: DFS_it_call_2_conds_def split: list.splits)
       have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = v # tl\<rbrakk> \<Longrightarrow>
-        <(stack_assn S (imp_stack sti) * seen_assn (seen st) (imp_seen sti)
-         * nbs_assn (nbs_move (its st) v) (imp_its sti))> f t sti <?Q>"
+        <(stack_assn S (imp_stack sti) * seen_assn (it_seen st) (imp_seen sti)
+         * nbs_assn (nbs_move (it_cursors st) v) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(2)[OF I c]]
         by (simp add: DFS_it_simps(2)[OF dom c] DFS_it_upd2_def stack)
       show "<?P> ?body <?Q>"
@@ -202,11 +202,11 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
         by (sep_auto heap: IH' simp: facts stack DFS_it_call_2_conds_def)
     next
       assume c: "DFS_it_call_3_conds t st"
-      then obtain v tl where stack: "stack st = v # tl"
+      then obtain v tl where stack: "it_stack st = v # tl"
         by (auto simp: DFS_it_call_3_conds_def split: list.splits)
       have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = tl\<rbrakk> \<Longrightarrow>
-        <(stack_assn S (imp_stack sti) * seen_assn (seen st) (imp_seen sti)
-         * nbs_assn (its st) (imp_its sti))> f t sti <?Q>"
+        <(stack_assn S (imp_stack sti) * seen_assn (it_seen st) (imp_seen sti)
+         * nbs_assn (it_cursors st) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(3)[OF I c]]
         by (simp add: DFS_it_simps(3)[OF dom c] DFS_it_upd3_def stack)
       show "<?P> ?body <?Q>"
@@ -219,7 +219,7 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
                            DFS_it_state_assn_def facts)
     next
       assume c: "DFS_it_ret_2_conds t st"
-      then obtain tl where stack: "stack st = t # tl"
+      then obtain tl where stack: "it_stack st = t # tl"
         by (auto simp: DFS_it_ret_2_conds_def split: list.splits)
       show "<?P> ?body <?Q>"
         unfolding DFS_it_simps(5)[OF dom c] DFS_it_ret2_def DFS_it_state_assn_def
@@ -228,274 +228,18 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
   qed
 qed simp_all
 
-subsection \<open>A Ghost Graph Ordered as the Iteration\<close>
-
-text \<open>The iterators may iterate the neighbourhoods in any order. The original DFS selects the first unseen
-      neighbour in its graph. Hence, we show that the neighbourhood lists of @{term G} can be ordered such
-      that, in the states that the run passes through, the iterators choose the neighbour the original DFS
-      selects.\<close>
-
-lemma DFS_it_step_reach:
-  assumes "(DFS_it_step t)\<^sup>*\<^sup>* st st'" "st' \<noteq> st"
-  obtains "DFS_it_call_1_conds t st" "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd1 st) st'"
-    | "DFS_it_call_2_conds t st" "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd2 st) st'"
-    | "DFS_it_call_3_conds t st" "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd3 st) st'"
-proof-
-  obtain st'' where "DFS_it_step t st st''" "(DFS_it_step t)\<^sup>*\<^sup>* st'' st'"
-    using assms by (metis converse_rtranclpE)
-  thus ?thesis
-    using that by (auto simp: DFS_it_step_def)
-qed
-
-lemma DFS_it_conds_excl:
-  "DFS_it_call_1_conds t st \<Longrightarrow> \<not> DFS_it_call_2_conds t st \<and> \<not> DFS_it_call_3_conds t st"
-  "DFS_it_call_2_conds t st \<Longrightarrow> \<not> DFS_it_call_3_conds t st"
-  "DFS_it_ret_1_conds st \<Longrightarrow>
-     \<not> DFS_it_call_1_conds t st \<and> \<not> DFS_it_call_2_conds t st \<and> \<not> DFS_it_call_3_conds t st"
-  "DFS_it_ret_2_conds t st \<Longrightarrow>
-     \<not> DFS_it_call_1_conds t st \<and> \<not> DFS_it_call_2_conds t st \<and> \<not> DFS_it_call_3_conds t st"
-  by (auto simp: DFS_it_call_1_conds_def DFS_it_call_2_conds_def DFS_it_call_3_conds_def
-                 DFS_it_ret_1_conds_def DFS_it_ret_2_conds_def split: list.splits)
-
-lemma ghost_hist_move:
-  assumes "nbs_invar C" "v \<in> K" "nbs_remaining C v \<noteq> {}"
-          "\<forall>w\<in>K. distinct (hist w) \<and> set (hist w) = nbs_iterated C w"
-  defines "hist' \<equiv> fun_upd hist v (hist v @ [nbs_current C v])"
-  shows "\<forall>w\<in>K. distinct (hist' w) \<and> set (hist' w) = nbs_iterated (nbs_move C v) w"
-        "\<forall>w\<in>K. \<exists>zs. H w = hist' w @ zs \<and> distinct zs \<and> set zs = nbs_remaining (nbs_move C v) w
-         \<Longrightarrow> (\<forall>w\<in>K. \<exists>zs. H w = hist w @ zs \<and> distinct zs \<and> set zs = nbs_remaining C w) \<and>
-             (\<exists>zs. H v = hist v @ nbs_current C v # zs)"
-proof-
-  have u: "nbs_current C v \<in> nbs_remaining C v" "nbs_current C v \<notin> nbs_iterated C v"
-    using nbs_imp.idx_current[OF assms(1-3)] nbs_imp.idx_partition_disjoint[OF assms(1,2)] by auto
-  show "\<forall>w\<in>K. distinct (hist' w) \<and> set (hist' w) = nbs_iterated (nbs_move C v) w"
-    using assms(4) u(2) nbs_imp.idx_move_iterated[OF assms(1-3)]
-          nbs_imp.idx_move_iterated_other[OF assms(1-3)]
-    by (auto simp: hist'_def)
-  assume H: "\<forall>w\<in>K. \<exists>zs. H w = hist' w @ zs \<and> distinct zs \<and> set zs = nbs_remaining (nbs_move C v) w"
-  obtain zs where zs: "H v = hist' v @ zs" "distinct zs" "set zs = nbs_remaining (nbs_move C v) v"
-    using H assms(2) by blast
-  have Hv: "H v = hist v @ nbs_current C v # zs"
-    using zs(1) by (simp add: hist'_def)
-  have "\<exists>zs. H w = hist w @ zs \<and> distinct zs \<and> set zs = nbs_remaining C w" if "w \<in> K" for w
-  proof(cases "w = v")
-    case True
-    thus ?thesis
-      using Hv zs(2,3) u(1) nbs_imp.idx_move_remaining[OF assms(1-3)]
-      by (intro exI[of _ "nbs_current C v # zs"]) auto
-  qed (use H that nbs_imp.idx_move_remaining_other[OF assms(1-3)] in \<open>auto simp: hist'_def\<close>)
-  thus "(\<forall>w\<in>K. \<exists>zs. H w = hist w @ zs \<and> distinct zs \<and> set zs = nbs_remaining C w) \<and>
-             (\<exists>zs. H v = hist v @ nbs_current C v # zs)"
-    using Hv by blast
-qed
-
-lemma ghost_order_exists:
-  fixes st :: "(_, _, _) DFS_it_state"
-  assumes "invar_it G st" "\<forall>v\<in>K. distinct (hist v) \<and> set (hist v) = nbs_iterated (its st) v"
-  shows "\<exists>H. (\<forall>v\<in>K. \<exists>zs. H v = hist v @ zs \<and> distinct zs \<and> set zs = nbs_remaining (its st) v) \<and>
-             (\<forall>st' v stack_tl. (DFS_it_step t)\<^sup>*\<^sup>* st st' \<longrightarrow> DFS_it_call_1_conds t st' \<longrightarrow>
-                stack st' = v # stack_tl \<longrightarrow>
-                v \<in> K \<and> nbs_current (its st') v = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st')) (H v)))"
-  using assms
-proof(induction arbitrary: hist rule: DFS_it_induct[OF DFS_it_terminates[OF assms(1)]])
-  case IH: (1 st)
-  have ret: ?case
-    if nc: "\<not> DFS_it_call_1_conds t st" "\<not> DFS_it_call_2_conds t st" "\<not> DFS_it_call_3_conds t st"
-  proof-
-    define Z where "Z w = (SOME zs. distinct zs \<and> set zs = nbs_remaining (its st) w)" for w
-    have Z: "distinct (Z w) \<and> set (Z w) = nbs_remaining (its st) w" if "w \<in> K" for w
-    proof-
-      have "nbs_remaining (its st) w \<subseteq> set ((\<N>\<^sub>G G) w)"
-        using nbs_imp.idx_partition_union[of "its st" w] IH(5) that by (auto simp: invar_it_def)
-      hence "\<exists>zs. distinct zs \<and> set zs = nbs_remaining (its st) w"
-        using finite_distinct_list finite_subset by (metis List.finite_set)
-      thus ?thesis
-        unfolding Z_def by (rule someI_ex)
-    qed
-    have "\<not> DFS_it_call_1_conds t st'" if "(DFS_it_step t)\<^sup>*\<^sup>* st st'" for st'
-    proof(cases "st' = st")
-      case False
-      show ?thesis
-        using DFS_it_step_reach[OF that False] nc by metis
-    qed (use nc(1) in simp)
-    thus ?case
-      using Z by (intro exI[of _ "\<lambda>w. hist w @ Z w"] conjI) blast+
-  qed
-  show ?case
-  proof(rule DFS_it_cases[of t st])
-    assume c: "DFS_it_call_1_conds t st"
-    obtain v tl where stack: "stack st = v # tl" and has: "nbs_has (its st) v"
-      and unseen: "\<not> seen_isin (seen st) (nbs_current (its st) v)"
-      using c by (auto simp: DFS_it_call_1_conds_def split: list.splits)
-    have K: "v \<in> K"
-      using top_in_K[OF IH(5) stack] .
-    have C: "nbs_invar (its st)" "nbs_iterated (its st) v \<subseteq> seen_abstract (seen st)"
-      "seen_invar (seen st)"
-      using IH(5) K by (auto simp: invar_it_def)
-    have its: "its (DFS_it_upd1 st) = nbs_move (its st) v"
-      by (simp add: DFS_it_upd1_def Let_def stack)
-    note hm = ghost_hist_move[OF C(1) K current_in_neighbourhood(1)[OF IH(5) K has] IH(6)]
-    obtain H where H: "\<forall>w\<in>K. \<exists>zs. H w = (fun_upd hist v (hist v @ [nbs_current (its st) v])) w @ zs \<and>
-                         distinct zs \<and> set zs = nbs_remaining (nbs_move (its st) v) w"
-      and sel: "\<forall>st' w stack_tl. (DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd1 st) st' \<longrightarrow> DFS_it_call_1_conds t st' \<longrightarrow>
-                stack st' = w # stack_tl \<longrightarrow>
-                w \<in> K \<and> nbs_current (its st') w = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st')) (H w))"
-      using IH(2)[OF c invar_it_holds(1)[OF IH(5) c] hm(1)[folded its]] by (auto simp: its)
-    note shape = hm(2)[OF H]
-    show ?thesis
-    proof(rule exI[of _ H], rule conjI, use shape in blast, intro allI impI)
-      fix st' w stack_tl
-      assume r: "(DFS_it_step t)\<^sup>*\<^sup>* st st'" "DFS_it_call_1_conds t st'" "stack st' = w # stack_tl"
-      show "w \<in> K \<and> nbs_current (its st') w = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st')) (H w))"
-      proof(cases "st' = st")
-        case True
-        have w: "w = v"
-          using r(3) stack by (simp add: True)
-        obtain zs where Hv: "H v = hist v @ nbs_current (its st) v # zs"
-          using shape by blast
-        have "filter (\<lambda>x. x \<notin> seen_abstract (seen st)) (hist v) = []"
-          using IH(6) K C(2) by (auto simp: filter_empty_conv)
-        thus ?thesis
-          using K unseen seen_imp.fixed_univ_set_isin[OF C(3)] by (simp add: True w Hv)
-      next
-        case False
-        have "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd1 st) st'"
-          using DFS_it_step_reach[OF r(1) False] DFS_it_conds_excl(1)[OF c] by metis
-        thus ?thesis
-          using sel r(2,3) by blast
-      qed
-    qed
-  next
-    assume c: "DFS_it_call_2_conds t st"
-    obtain v tl where stack: "stack st = v # tl" and has: "nbs_has (its st) v"
-      using c by (auto simp: DFS_it_call_2_conds_def split: list.splits)
-    have K: "v \<in> K"
-      using top_in_K[OF IH(5) stack] .
-    have C: "nbs_invar (its st)"
-      using IH(5) by (auto simp: invar_it_def)
-    have its: "its (DFS_it_upd2 st) = nbs_move (its st) v"
-      by (simp add: DFS_it_upd2_def stack)
-    note hm = ghost_hist_move[OF C K current_in_neighbourhood(1)[OF IH(5) K has] IH(6)]
-    obtain H where H: "\<forall>w\<in>K. \<exists>zs. H w = (fun_upd hist v (hist v @ [nbs_current (its st) v])) w @ zs \<and>
-                         distinct zs \<and> set zs = nbs_remaining (nbs_move (its st) v) w"
-      and sel: "\<forall>st' w stack_tl. (DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd2 st) st' \<longrightarrow> DFS_it_call_1_conds t st' \<longrightarrow>
-                stack st' = w # stack_tl \<longrightarrow>
-                w \<in> K \<and> nbs_current (its st') w = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st')) (H w))"
-      using IH(3)[OF c invar_it_holds(2)[OF IH(5) c] hm(1)[folded its]] by (auto simp: its)
-    have "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd2 st) st'"
-      if "(DFS_it_step t)\<^sup>*\<^sup>* st st'" "DFS_it_call_1_conds t st'" for st'
-      using DFS_it_step_reach[OF that(1)] DFS_it_conds_excl(1,2)[of st] c that(2) by metis
-    thus ?thesis
-      using sel hm(2)[OF H] by blast
-  next
-    assume c: "DFS_it_call_3_conds t st"
-    have its: "its (DFS_it_upd3 st) = its st"
-      by (simp add: DFS_it_upd3_def)
-    obtain H where H: "\<forall>w\<in>K. \<exists>zs. H w = hist w @ zs \<and> distinct zs \<and> set zs = nbs_remaining (its st) w"
-      and sel: "\<forall>st' w stack_tl. (DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd3 st) st' \<longrightarrow> DFS_it_call_1_conds t st' \<longrightarrow>
-                stack st' = w # stack_tl \<longrightarrow>
-                w \<in> K \<and> nbs_current (its st') w = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st')) (H w))"
-      using IH(4)[OF c invar_it_holds(3)[OF IH(5) c] IH(6)[folded its]] by (auto simp: its)
-    have "(DFS_it_step t)\<^sup>*\<^sup>* (DFS_it_upd3 st) st'"
-      if "(DFS_it_step t)\<^sup>*\<^sup>* st st'" "DFS_it_call_1_conds t st'" for st'
-      using DFS_it_step_reach[OF that(1)] DFS_it_conds_excl(1,2)[of st] c that(2) by metis
-    thus ?thesis
-      using sel H by blast
-  next
-    assume c: "DFS_it_ret_1_conds st"
-    thus ?thesis
-      using ret DFS_it_conds_excl(3) by blast
-  next
-    assume c: "DFS_it_ret_2_conds t st"
-    thus ?thesis
-      using ret DFS_it_conds_excl(4) by blast
-  qed
-qed
-
-text \<open>The ghost graph has the neighbourhoods of @{term G}, ordered as the run iterates them.\<close>
-
-definition "ghost_G = (SOME G'. dom G' = dom G \<and> (\<forall>v. set ((\<N>\<^sub>G G') v) = set ((\<N>\<^sub>G G) v)) \<and>
-   Graph.graph_inv G' \<and>
-   (\<forall>st v stack_tl X. (DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st \<longrightarrow>
-      DFS_it_call_1_conds t st \<longrightarrow> stack st = v # stack_tl \<longrightarrow> distinct X \<longrightarrow>
-      set X = seen_abstract (seen st) \<longrightarrow> nbs_current (its st) v = hd (dls_diff ((\<N>\<^sub>G G') v) X)))"
-
-lemma ghost_G:
-  "dom ghost_G = dom G" "\<And>v. set ((\<N>\<^sub>G ghost_G) v) = set ((\<N>\<^sub>G G) v)" "Graph.graph_inv ghost_G"
-  "\<And>st v stack_tl X. \<lbrakk>(DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st;
-      DFS_it_call_1_conds t st; stack st = v # stack_tl; distinct X;
-      set X = seen_abstract (seen st)\<rbrakk> \<Longrightarrow> nbs_current (its st) v = hd (dls_diff ((\<N>\<^sub>G ghost_G) v) X)"
-proof-
-  obtain H where H: "\<forall>v\<in>K. \<exists>zs. H v = [] @ zs \<and> distinct zs \<and> set zs = nbs_remaining nbs_init v"
-    and sel: "\<forall>st v stack_tl. (DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st \<longrightarrow>
-                DFS_it_call_1_conds t st \<longrightarrow> stack st = v # stack_tl \<longrightarrow>
-                v \<in> K \<and> nbs_current (its st) v = hd (filter (\<lambda>x. x \<notin> seen_abstract (seen st)) (H v))"
-    using ghost_order_exists[OF invar_it_initial, of "\<lambda>_. []"] nbs_init_iterated
-    by (auto simp: initial_state_it_def)
-  define G' where "G' = (\<lambda>v. if v \<in> K then map_option (\<lambda>_. H v) (G v) else G v)"
-  have N: "(\<N>\<^sub>G G') v = H v" if "v \<in> K" for v
-    using H nbs_init_remaining that by (fastforce simp: G'_def Graph.neighbourhood_def split: option.splits)
-  have "dom G' = dom G \<and> (\<forall>v. set ((\<N>\<^sub>G G') v) = set ((\<N>\<^sub>G G) v)) \<and> Graph.graph_inv G' \<and>
-   (\<forall>st v stack_tl X. (DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st \<longrightarrow>
-      DFS_it_call_1_conds t st \<longrightarrow> stack st = v # stack_tl \<longrightarrow> distinct X \<longrightarrow>
-      set X = seen_abstract (seen st) \<longrightarrow> nbs_current (its st) v = hd (dls_diff ((\<N>\<^sub>G G') v) X))"
-    (is "?P G'")
-  proof(intro conjI allI impI)
-    show "dom G' = dom G"
-      by (auto simp: G'_def split: if_splits)
-    show "set ((\<N>\<^sub>G G') v) = set ((\<N>\<^sub>G G) v)" for v
-      using N H nbs_init_remaining by (cases "v \<in> K") (auto simp: G'_def Graph.neighbourhood_def)
-    show "Graph.graph_inv G'"
-      using graph_inv(1) H by (auto simp: G'_def Graph.graph_inv_def)
-    show "nbs_current (its st) v = hd (dls_diff ((\<N>\<^sub>G G') v) X)"
-      if "(DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st" "DFS_it_call_1_conds t st"
-         "stack st = v # stack_tl" "set X = seen_abstract (seen st)" for st v stack_tl X
-      using sel that N by (auto simp: dls_diff_def)
-  qed
-  hence "?P ghost_G"
-    unfolding ghost_G_def by (rule someI[where P = ?P])
-  thus "dom ghost_G = dom G" "\<And>v. set ((\<N>\<^sub>G ghost_G) v) = set ((\<N>\<^sub>G G) v)" "Graph.graph_inv ghost_G"
-    "\<And>st v stack_tl X. \<lbrakk>(DFS_it_step t)\<^sup>*\<^sup>* (initial_state_it s nbs_init) st;
-      DFS_it_call_1_conds t st; stack st = v # stack_tl; distinct X;
-      set X = seen_abstract (seen st)\<rbrakk> \<Longrightarrow> nbs_current (its st) v = hd (dls_diff ((\<N>\<^sub>G ghost_G) v) X)"
-    by blast+
-qed
-
-lemma ghost_G_digraph_abs: "Graph.digraph_abs ghost_G = Graph.digraph_abs G"
-  by (simp only: Graph.digraph_abs_def dls_isin_def ghost_G(2))
-
-interpretation ghost: DFS_by_Iterator_thms
-  where empty = idm_empty and delete = idm_delete and insert = dls_insert and isin = dls_isin
-  and t_set = dls_set and sel = dls_sel and update = idm_update and adjmap_inv = idm_invar
-  and vset_empty = dls_empty and vset_delete = dls_delete and vset_inv = dls_invar
-  and union = dls_union and inter = dls_inter and diff = dls_diff and lookup = idm_lookup
-  and G = ghost_G and s = s and t = t
-  and nbs_invar = nbs_invar and nbs_abstract = nbs_abstract and nbs_current = nbs_current
-  and nbs_has = nbs_has and nbs_iterated = nbs_iterated and nbs_remaining = nbs_remaining
-  and nbs_move = nbs_move and nbs_reset = nbs_reset
-  and seen_invar = seen_invar and seen_abstract = seen_abstract and seen_empty = seen_empty
-  and seen_insert = seen_insert and seen_delete = seen_delete and seen_isin = seen_isin
-  and U = U and K = K and nbs_init = nbs_init
-proof unfold_locales
-  show "DFS_axioms ghost_G s"
-    using DFS_axioms ghost_G(1,3)
-    by (auto simp: DFS_axioms_def Graph.finite_graph_def Graph.finite_vsets_def ghost_G_digraph_abs
-                   dom_def)
-qed (use vertices_in_U vertices_in_K nbs_init_invar nbs_init_iterated nbs_init_remaining in
-     \<open>simp_all add: ghost_G_digraph_abs ghost_G(2)\<close>)
-
 subsection \<open>Correctness\<close>
 
 lemma DFS_it_correct_NotReachable:
-  assumes "DFS_state.return (DFS_it t (initial_state_it s nbs_init)) = NotReachable"
+  assumes "DFS_it_state.return (DFS_it t (initial_state_it s nbs_init)) = NotReachable"
   shows "\<nexists>p. vwalk_bet (Graph.digraph_abs G) s p t"
-  by (rule ghost.DFS_it_correct_1_strong[OF ghost_G(4) assms, unfolded ghost_G_digraph_abs])
+  by (rule DFS_it_correct_1_strong[OF assms])
 
 lemma DFS_it_correct_Reachable:
-  assumes "DFS_state.return (DFS_it t (initial_state_it s nbs_init)) = Reachable"
-  shows "vwalk_bet (Graph.digraph_abs G) s (rev (stack (DFS_it t (initial_state_it s nbs_init)))) t"
-        "distinct (stack (DFS_it t (initial_state_it s nbs_init)))"
-  using ghost.DFS_it_correct_2[OF ghost_G(4) assms] by (simp_all only: ghost_G_digraph_abs distinct_rev)
+  assumes "DFS_it_state.return (DFS_it t (initial_state_it s nbs_init)) = Reachable"
+  shows "vwalk_bet (Graph.digraph_abs G) s (rev (it_stack (DFS_it t (initial_state_it s nbs_init)))) t"
+        "distinct (it_stack (DFS_it t (initial_state_it s nbs_init)))"
+  using DFS_it_correct_2[OF assms] by (simp_all only: distinct_rev)
 
 text \<open>The caller supplies an empty stack, an empty seen set and the iterators at @{term nbs_init}.\<close>
 
@@ -504,7 +248,7 @@ lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_imperative'_rule:
   shows "<(stack_assn S (imp_stack sti)) * seen_assn seen_empty (imp_seen sti) * nbs_assn nbs_init (imp_its sti)>
            DFS_it_imperative' s t sti
          <\<lambda>r. DFS_it_state_assn (DFS_it t (initial_state_it s nbs_init)) sti *
-              \<up>(r = DFS_state.return (DFS_it t (initial_state_it s nbs_init)))>"
+              \<up>(r = DFS_it_state.return (DFS_it t (initial_state_it s nbs_init)))>"
 proof-
   have "0 < card (dVs (Graph.digraph_abs G))"
     using Graph.finite_vertices[OF graph_inv] s_in_G card_gt_0_iff by blast
@@ -517,7 +261,7 @@ proof-
       nbs_assn nbs_init (imp_its sti)>
       DFS_it_imperative t sti
     <\<lambda>r. DFS_it_state_assn (DFS_it t (initial_state_it s nbs_init)) sti *
-         \<up>(r = DFS_state.return (DFS_it t (initial_state_it s nbs_init)))>"
+         \<up>(r = DFS_it_state.return (DFS_it t (initial_state_it s nbs_init)))>"
     using ht_cons_pre[OF DFS_it_state_assnI DFS_it_imperative_rule[rule_format, OF invar_it_initial]]
     by (simp add: initial_state_it_def)
   have push: "stack_invar (stack_push S s)" "stack_abstract (stack_push S s) = [s]"
@@ -533,7 +277,7 @@ theorem \<^marker>\<open>provenance ai_human\<close> DFS_it_imperative'_correct:
            DFS_it_imperative' s t sti
          <\<lambda>r. (\<exists>\<^sub>A(st::(_, _, _) DFS_it_state). DFS_it_state_assn st sti * \<up>(
             case r of NotReachable \<Rightarrow> \<nexists>p. vwalk_bet (Graph.digraph_abs G) s p t
-            | Reachable \<Rightarrow> vwalk_bet (Graph.digraph_abs G) s (rev (stack st)) t \<and> distinct (stack st)))>"
+            | Reachable \<Rightarrow> vwalk_bet (Graph.digraph_abs G) s (rev (it_stack st)) t \<and> distinct (it_stack st)))>"
   using DFS_it_correct_NotReachable DFS_it_correct_Reachable
   by (sep_auto heap: DFS_it_imperative'_rule[OF assms] split: return.splits)
 

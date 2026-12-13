@@ -1,777 +1,876 @@
 theory Hopcroft_Karp_Phase_Imperative
-  imports Hopcroft_Karp.Hopcroft_Karp_Phase Micali_Vazirani.Alt_BFS_Imperative
-          Micali_Vazirani.IDFS_Imperative Disjoint_Paths_Search_Imperative
+  imports Hopcroft_Karp.Hopcroft_Karp Hopcroft_Karp_BFS_Imperative Hopcroft_Karp_DFS_Imperative
+    Hopcroft_Karp_Layered_Cursors_Imperative
 begin
 
 provenance ai
 
+section \<open>Imperative Refinement of a Phase of the Hopcroft-Karp Algorithm\<close>
 
-section \<open>Imperative Refinement of the Phase\<close>
+text \<open>The phase of the theory @{theory Hopcroft_Karp.Hopcroft_Karp}, i.e.\ the phase of
+  @{locale Hopcroft_Karp_Phase} with the iterators of @{locale Layered_Cursors}, refined to
+  Imperative HOL. It composes the imperative breadth-first search, the imperative iterators over
+  the layered graph and the imperative depth-first search.
 
-text \<open>The imperative phase composes the imperative alternating BFS
-  (@{locale Alt_BFS_Imperative}), the imperative incremental DFS (@{locale IDFS_Imperative}) and
-  the imperative disjoint-paths search (@{locale Disjoint_Paths_Search_Imperative}), the latter
-  with the incremental DFS as its search step. The remaining steps of the phase, i.e.\ building
-  the matching graphs, the sources, the graph of copies and the roots, testing the target level
-  and committing a found path, are parameters whose Hoare triples are stated against the
-  functional builders of @{locale Hopcroft_Karp_Phase}. As the imperative BFS does not build the
-  BFS DAG, the graph of copies and the roots are specified by the visited sets and the distances
-  instead; this agrees with the functional phase. The imperative phase computes the paths of the
-  functional phase @{const Hopcroft_Karp_Phase.hopcroft_karp_phase}.\<close>
+  \<^item> The distances are reset in place, and the breadth-first search computes them.
+  \<^item> If it finds a free right vertex, the seen set is cleared and the iterators are built in
+    place, and a depth-first search is run from every root that is not seen yet. The roots are
+    the sources of the breadth-first search, recomputed into one of its buffers.
+  \<^item> A search that finds a path leaves it on the stack. The path is moved into the path store
+    by popping the stack, which also empties it for the next search.
 
-instance parity :: countable
-  by countable_datatype
+  \<^emph>\<open>The path store.\<close> The paths are stored in an array @{term Pa} that belongs to the caller,
+  each followed by the sentinel @{term nil}. The store is filled from the end: a new path is
+  written in front of the paths found before. Reading the store from the fill position on gives
+  the paths in the order of the functional phase, which adds every new path at the front of its
+  list. The vertices of a path are popped from the stack top first, i.e.\ written from the end of
+  the path to its start, so each vertex is written once and no reversal is needed. The paths are
+  pairwise disjoint and have at least two vertices, a root and a target, so an array of one and a
+  half times the number of vertices suffices.
 
-instance labelled_vtx :: (countable) countable
-  by countable_datatype
+  As for the parts, a code locale fixes the imperative operations and defines the programs, and a
+  proof locale relates them to the functional phase for one matching @{term M}, as the proof
+  locales of the parts do for their functional counterparts.\<close>
 
-instance labelled_vtx :: (heap) heap ..
+subsection \<open>Data structures with arbitrary content\<close>
 
-subsection \<open>The builders, specified by the visited sets and the distances\<close>
+text \<open>A phase resets the distances, the seen set, the base cursors, the done set and the
+  frontiers before it uses them, so it takes them with arbitrary content, of which only the
+  invariant holds. These assertions are defined in the contexts of the specifications, as the
+  frontier with arbitrary content (@{const frontier_imp.front_any}).\<close>
 
-context Hopcroft_Karp_Phase
+context fixed_univ_map_basic_imp
 begin
 
-definition "copies_edges_dist edges m VE VO d =
-  concat (map (\<lambda>(u, v).
-     if mate_get m u = v
-     then (if u \<in> VO \<and> v \<in> VE \<and> d (Vtx Even v) = d (Vtx Odd u) + 1
-           then [(Vtx Even v, Vtx Odd u)] else [])
-     else (if u \<in> VE \<and> v \<in> VO \<and> d (Vtx Odd v) = d (Vtx Even u) + 1
-           then [(Vtx Odd v, Vtx Even u)] else [])) edges)"
-
-definition "phase_roots_dist vs m VO (d :: 'v labelled_vtx \<Rightarrow> nat) =
-  (let free_odd = filter (\<lambda>t. t \<in> VO) (free_vertices vs m) in
-   if free_odd = [] then [] else
-   let k = fold min (map (\<lambda>t. d (Vtx Odd t)) (tl free_odd)) (d (Vtx Odd (hd free_odd)))
-   in map (Vtx Odd) (filter (\<lambda>t. d (Vtx Odd t) = k) free_odd))"
+definition "fixed_univ_map_any Ai =
+  (\<exists>\<^sub>AA. fixed_univ_map_assn A Ai * \<up>(fixed_univ_map_invar A))"
 
 end
 
-subsection \<open>The program\<close>
-
-text \<open>The builders: the sources with a test for their emptiness, the matching and the
-  non-matching graphs, the graph of copies together with the set of its vertices, the roots on a
-  fresh stack, the test whether a copy has level 0, the commitment of a found path left on the
-  stack of the incremental DFS (which blocks the copies of its vertices in the graph of copies),
-  and the allocation of the auxiliary structures. The operations of the BFS and of the incremental DFS
-  are those of @{locale Alt_BFS_Imperative_spec} and @{locale IDFS_Imperative_spec}; one stack
-  implementation is used for the incremental DFS and for the roots of the disjoint-paths
-  search.\<close>
-
-locale Hopcroft_Karp_Phase_Imperative_spec =
-  fixes free_sources_imp :: "'vi \<Rightarrow> 'mi \<Rightarrow> (bool \<times> 'imp_src) Heap"
-    and alt_graphs_imp :: "'ei \<Rightarrow> 'mi \<Rightarrow> ('imp_G \<times> 'imp_G) Heap"
-    and vis_empty_imp :: "'imp_vis Heap"
-    and dist_init_imp :: "'imp_dist Heap"
-    and copies_graph_imp :: "'ei \<Rightarrow> 'mi \<Rightarrow> 'imp_vis \<Rightarrow> 'imp_vis \<Rightarrow> 'imp_dist \<Rightarrow> ('gi \<times> 'si) Heap"
-    and phase_roots_imp :: "'vi \<Rightarrow> 'mi \<Rightarrow> 'imp_vis \<Rightarrow> 'imp_dist \<Rightarrow> 'stki Heap"
-    and level_zero_imp :: "'imp_dist \<Rightarrow> 'v::heap labelled_vtx \<Rightarrow> bool Heap"
-    and commit_path_imp :: "'si \<Rightarrow> 'stki \<Rightarrow> 'si \<Rightarrow> 'ips \<Rightarrow> ('si \<times> 'ips) Heap"
-    and set_empty_imp :: "'si Heap"
-    and paths_empty_imp :: "'ips Heap"
-    and imp_cf_is_empty :: "'imp_cf \<Rightarrow> bool Heap"
-    and next_frontier_and_visited_imp :: "'imp_G \<Rightarrow> 'imp_cf \<Rightarrow> 'imp_vis \<Rightarrow> ('imp_cf \<times> 'imp_vis) Heap"
-    and set_all_dists_imp :: "'imp_dist \<Rightarrow> parity \<Rightarrow> 'imp_cf \<Rightarrow> nat \<Rightarrow> 'imp_dist Heap"
-    and imp_src_to_cf :: "'imp_src \<Rightarrow> 'imp_cf Heap"
-    and set_srcs_visited :: "'imp_vis \<Rightarrow> 'imp_src \<Rightarrow> 'imp_vis Heap"
-    and sel_unseen_imp :: "'gi \<Rightarrow> 'v labelled_vtx \<Rightarrow> 'si \<Rightarrow> 'v labelled_vtx option Heap"
-    and seen_init_imp :: "'si \<Rightarrow> 'si \<Rightarrow> 'si \<Rightarrow> unit Heap"
-    and set_isin_imp :: "'si \<Rightarrow> 'v labelled_vtx \<Rightarrow> bool Heap"
-    and set_insert_imp :: "'v labelled_vtx \<Rightarrow> 'si \<Rightarrow> unit Heap"
-    and stack_empty_imp :: "'stki Heap"
-    and stack_is_empty_imp :: "'stki \<Rightarrow> bool Heap"
-    and stack_top_imp :: "'stki \<Rightarrow> 'v labelled_vtx Heap"
-    and stack_push_imp :: "'stki \<Rightarrow> 'v labelled_vtx \<Rightarrow> unit Heap"
-    and stack_pop_imp :: "'stki \<Rightarrow> unit Heap"
+context fixed_univ_set_basic_imp
 begin
 
-sublocale bfs: Alt_BFS_Imperative_spec
-  where matching_imp = Mgi and unmatching_imp = Ugi
-  for Mgi Ugi .
-
-sublocale idfs: IDFS_Imperative_spec
-  where target_imp = "level_zero_imp Di"
-  for Di .
-
-sublocale dps: Disjoint_Paths_Search_Imperative_spec
-  where search_step_imp = "\<lambda>Ai r Vi. idfs.IDFS_imp Di Gi Ai r Vi SNi Si"
-    and commit_path_imp = "commit_path_imp CVi Si"
-  for Di Gi CVi SNi Si .
-
-definition "hopcroft_karp_phase_imp Ei Vi Mi =
-  do { (nofree, Fi) \<leftarrow> free_sources_imp Vi Mi;
-       if nofree then paths_empty_imp
-       else do { (Mgi, Ugi) \<leftarrow> alt_graphs_imp Ei Mi;
-                 VEi \<leftarrow> vis_empty_imp;
-                 VOi \<leftarrow> vis_empty_imp;
-                 Di \<leftarrow> dist_init_imp;
-                 st \<leftarrow> bfs.Alt_BFS_run_imp Mgi Ugi VEi VOi Fi Di;
-                 (Gi, CVi) \<leftarrow> copies_graph_imp Ei Mi (i_vis_even st) (i_vis_odd st) (i_dists st);
-                 Ri \<leftarrow> phase_roots_imp Vi Mi (i_vis_odd st) (i_dists st);
-                 Ai \<leftarrow> set_empty_imp;
-                 Xi \<leftarrow> set_empty_imp;
-                 SNi \<leftarrow> set_empty_imp;
-                 Si \<leftarrow> stack_empty_imp;
-                 Psi \<leftarrow> paths_empty_imp;
-                 res \<leftarrow> dps.Disjoint_Paths_Search_run_imp (i_dists st) Gi SNi Si CVi Ri Ai Xi Psi;
-                 return (i_paths res) } }"
+definition "fixed_univ_set_any Si =
+  (\<exists>\<^sub>AS. fixed_univ_set_assn S Si * \<up>(fixed_univ_set_invar S))"
 
 end
 
-subsection \<open>The refinement locale\<close>
-
-text \<open>The vertices are drawn from a universe @{term univ}, and their copies from its preimage
-  under @{const vtx}; the universe may be the whole type. The operations of the distance BFS of
-  @{locale Alt_BFS_distance} and the imperative operations are specified for all graphs and sets
-  within the universe, the builders against the functional builders of the phase. The sets of the
-  incremental DFS are related to sets of copies by @{term set_assn}, the stack by
-  @{term stack_assn} (@{locale bounded_stack_imp}).\<close>
-
-locale Hopcroft_Karp_Phase_Imperative =
-  Hopcroft_Karp_Phase where K = univ and lookup = lookup and c_lookup = c_lookup and mate_get = mate_get
-    and lookup_dist = lookup_dist +
-  Hopcroft_Karp_Phase_Imperative_spec where free_sources_imp = free_sources_imp
-    and copies_graph_imp = copies_graph_imp and alt_graphs_imp = alt_graphs_imp
-    and commit_path_imp = commit_path_imp and imp_cf_is_empty = imp_cf_is_empty
-    and level_zero_imp = level_zero_imp +
-  stk: bounded_stack_imp where stack_abstract = stack_abstract +
-  cset: fixed_univ_set_basic_imp where U = "vtx -` univ"
-    and fixed_univ_set_invar = "\<lambda>S. S \<subseteq> vtx -` univ"
-    and fixed_univ_set_abstract = id and fixed_univ_set_empty = "{}"
-    and fixed_univ_set_insert = Set.insert and fixed_univ_set_delete = "\<lambda>x S. S - {x}"
-    and fixed_univ_set_isin = "\<lambda>S x. x \<in> S" and fixed_univ_set_assn = set_assn
-    and fixed_univ_set_insert_imp = set_insert_imp and fixed_univ_set_isin_imp = set_isin_imp
-  for lookup :: "'adjmap \<Rightarrow> 'v::heap \<Rightarrow> 'vset option"
-  and c_lookup :: "'cadjmap \<Rightarrow> 'v labelled_vtx \<Rightarrow> 'cvset option"
-  and mate_get :: "'mate \<Rightarrow> 'v \<Rightarrow> 'v"
-  and lookup_dist :: "'dmap \<Rightarrow> 'v labelled_vtx \<Rightarrow> enat option"
-  and free_sources_imp :: "'vi \<Rightarrow> 'mi \<Rightarrow> (bool \<times> 'imp_src) Heap"
-  and copies_graph_imp :: "'ei \<Rightarrow> 'mi \<Rightarrow> 'imp_vis \<Rightarrow> 'imp_vis \<Rightarrow> 'imp_dist \<Rightarrow> ('gi \<times> 'si) Heap"
-  and alt_graphs_imp :: "'ei \<Rightarrow> 'mi \<Rightarrow> ('imp_G \<times> 'imp_G) Heap"
-  and commit_path_imp :: "'si \<Rightarrow> 'stki \<Rightarrow> 'si \<Rightarrow> 'ips \<Rightarrow> ('si \<times> 'ips) Heap"
-  and imp_cf_is_empty :: "'imp_cf \<Rightarrow> bool Heap"
-  and level_zero_imp :: "'imp_dist \<Rightarrow> 'v labelled_vtx \<Rightarrow> bool Heap"
-  and stack_abstract :: "'s \<Rightarrow> 'v labelled_vtx list"
-  and univ :: "'v set"
-  and set_assn :: "'v labelled_vtx set \<Rightarrow> 'si \<Rightarrow> assn" +
-  fixes next_frontier_and_visited :: "'adjmap \<Rightarrow> 'vset \<Rightarrow> 'vset \<Rightarrow> 'vset \<times> 'vset"
-    and set_all_dists :: "'dist \<Rightarrow> parity \<Rightarrow> 'vset \<Rightarrow> nat \<Rightarrow> 'dist"
-    and dist_lookup :: "'dist \<Rightarrow> 'v labelled_vtx \<Rightarrow> nat"
-    and dist_invar :: "'dist \<Rightarrow> 'v labelled_vtx set \<Rightarrow> bool"
-    and some_dist :: 'dist
-    and edges_assn :: "('v \<times> 'v) list \<Rightarrow> 'ei \<Rightarrow> assn"
-    and verts_assn :: "'v list \<Rightarrow> 'vi \<Rightarrow> assn"
-    and mate_assn :: "'mate \<Rightarrow> 'mi \<Rightarrow> assn"
-    and graph_assn :: "'adjmap \<Rightarrow> 'imp_G \<Rightarrow> assn"
-    and imp_src_assn :: "'vset \<Rightarrow> 'imp_src \<Rightarrow> assn"
-    and imp_cf_assn :: "'vset \<Rightarrow> 'imp_cf \<Rightarrow> assn"
-    and imp_vis_assn :: "'vset \<Rightarrow> 'imp_vis \<Rightarrow> assn"
-    and imp_dist_assn :: "'dist \<Rightarrow> 'imp_dist \<Rightarrow> assn"
-    and cgraph_assn :: "'cadjmap \<Rightarrow> 'gi \<Rightarrow> assn"
-    and paths_assn :: "'v labelled_vtx list list \<Rightarrow> 'ips \<Rightarrow> assn"
-  assumes next_frontier_and_visited:
-    "\<And>H F V F' V'. \<lbrakk>vset_inv F; vset_inv V; G.graph_inv H; G.digraph_abs H \<subseteq> univ \<times> univ;
-        t_set F \<subseteq> univ; t_set V \<subseteq> univ; next_frontier_and_visited H F V = (F', V')\<rbrakk>
-       \<Longrightarrow> vset_inv F'"
-    "\<And>H F V F' V'. \<lbrakk>vset_inv F; vset_inv V; G.graph_inv H; G.digraph_abs H \<subseteq> univ \<times> univ;
-        t_set F \<subseteq> univ; t_set V \<subseteq> univ; next_frontier_and_visited H F V = (F', V')\<rbrakk>
-       \<Longrightarrow> t_set F' = next_frontier (G.digraph_abs H) (t_set F) (t_set V)"
-    "\<And>H F V F' V'. \<lbrakk>vset_inv F; vset_inv V; G.graph_inv H; G.digraph_abs H \<subseteq> univ \<times> univ;
-        t_set F \<subseteq> univ; t_set V \<subseteq> univ; next_frontier_and_visited H F V = (F', V')\<rbrakk>
-       \<Longrightarrow> vset_inv V'"
-    "\<And>H F V F' V'. \<lbrakk>vset_inv F; vset_inv V; G.graph_inv H; G.digraph_abs H \<subseteq> univ \<times> univ;
-        t_set F \<subseteq> univ; t_set V \<subseteq> univ; next_frontier_and_visited H F V = (F', V')\<rbrakk>
-       \<Longrightarrow> t_set V' = t_set V \<union> t_set F'"
-  and set_all_dists:
-    "\<And>d S p F n. \<lbrakk>vset_inv F; t_set F \<subseteq> univ; dist_invar d S\<rbrakk>
-       \<Longrightarrow> dist_invar (set_all_dists d p F n) (S \<union> Vtx p ` t_set F)"
-    "\<And>d S p F n x. \<lbrakk>vset_inv F; t_set F \<subseteq> univ; dist_invar d S; x \<in> t_set F\<rbrakk>
-       \<Longrightarrow> dist_lookup (set_all_dists d p F n) (Vtx p x) = n"
-    "\<And>d S p F n w. \<lbrakk>vset_inv F; t_set F \<subseteq> univ; dist_invar d S; w \<in> S - Vtx p ` t_set F\<rbrakk>
-       \<Longrightarrow> dist_lookup (set_all_dists d p F n) w = dist_lookup d w"
-  and some_dist: "dist_invar some_dist {}"
-  and vset_empty_unique: "\<And>V. \<lbrakk>vset_inv V; t_set V = {}\<rbrakk> \<Longrightarrow> V = vset_empty"
-  and imp_cf_is_empty_rule:
-    "\<And>S Si. <imp_cf_assn S Si> imp_cf_is_empty Si <\<lambda>b. imp_cf_assn S Si * \<up>(b \<longleftrightarrow> S = vset_empty)>"
-  and next_frontier_and_visited_imp_rule:
-    "\<And>H Hi F Fi V Vi. \<lbrakk>vset_inv F; vset_inv V; G.graph_inv H; G.digraph_abs H \<subseteq> univ \<times> univ;
-        t_set F \<subseteq> univ; t_set V \<subseteq> univ\<rbrakk> \<Longrightarrow>
-     <imp_cf_assn F Fi * imp_vis_assn V Vi * graph_assn H Hi>
-       next_frontier_and_visited_imp Hi Fi Vi
-     <\<lambda>(Fi', Vi'). imp_cf_assn (fst (next_frontier_and_visited H F V)) Fi' *
-                   imp_vis_assn (snd (next_frontier_and_visited H F V)) Vi' * graph_assn H Hi>"
-  and set_all_dists_imp_rule:
-    "\<And>d di p F Fi n. \<lbrakk>vset_inv F; t_set F \<subseteq> univ\<rbrakk> \<Longrightarrow>
-     <imp_dist_assn d di * imp_cf_assn F Fi> set_all_dists_imp di p Fi n
-     <\<lambda>r. imp_dist_assn (set_all_dists d p F n) r * imp_cf_assn F Fi>"
-  and imp_src_to_cf_rule: "\<And>S Si. <imp_src_assn S Si> imp_src_to_cf Si <\<lambda>r. imp_cf_assn S r>"
-  and set_srcs_visited_rule:
-    "\<And>S Si Vi. <imp_src_assn S Si * imp_vis_assn vset_empty Vi> set_srcs_visited Vi Si
-               <\<lambda>r. imp_vis_assn S r * imp_src_assn S Si>"
-  and sel_unseen_rule:
-    "\<And>CG Gi v S Si Sf. \<lbrakk>CGraph.graph_inv CG; dVs (CGraph.digraph_abs CG) \<subseteq> vtx -` univ;
-        c_vset_inv Sf; c_t_set Sf = S; S \<subseteq> vtx -` univ; v \<in> vtx -` univ\<rbrakk> \<Longrightarrow>
-     <cgraph_assn CG Gi * set_assn S Si> sel_unseen_imp Gi v Si
-     <\<lambda>r. cgraph_assn CG Gi * set_assn S Si *
-          \<up>(r = (if c_diff (CGraph.neighbourhood CG v) Sf \<noteq> c_vset_empty
-                 then Some (c_sel (c_diff (CGraph.neighbourhood CG v) Sf)) else None))>"
-  and seen_init_rule:
-    "\<And>A Ai V Vi S SNi. \<lbrakk>A \<subseteq> vtx -` univ; V \<subseteq> vtx -` univ; S \<subseteq> vtx -` univ\<rbrakk> \<Longrightarrow>
-     <set_assn A Ai * set_assn V Vi * set_assn S SNi> seen_init_imp SNi Ai Vi
-     <\<lambda>_. set_assn A Ai * set_assn V Vi * set_assn (A \<union> V) SNi>"
-  and free_sources_rule:
-    "\<And>vs Vi m Mi. set vs \<subseteq> univ \<Longrightarrow>
-     <verts_assn vs Vi * mate_assn m Mi> free_sources_imp Vi Mi
-     <\<lambda>(b, Fi). verts_assn vs Vi * mate_assn m Mi * imp_src_assn (free_vertex_set vs m) Fi *
-               \<up>(b \<longleftrightarrow> free_vertices vs m = [])>"
-  and alt_graphs_rule:
-    "\<And>edges Ei m Mi. set edges \<subseteq> univ \<times> univ \<Longrightarrow>
-     <edges_assn edges Ei * mate_assn m Mi> alt_graphs_imp Ei Mi
-     <\<lambda>(Mgi, Ugi). edges_assn edges Ei * mate_assn m Mi *
-                   graph_assn (G.from_list (matched_edges edges m)) Mgi *
-                   graph_assn (G.from_list (unmatched_edges edges m)) Ugi>"
-  and vis_empty_rule: "<emp> vis_empty_imp <imp_vis_assn vset_empty>"
-  and dist_init_rule: "<emp> dist_init_imp <imp_dist_assn some_dist>"
-  and copies_graph_rule:
-    "\<And>edges Ei m Mi VE VEi VO VOi D Di S. \<lbrakk>set edges \<subseteq> univ \<times> univ; vset_inv VE; vset_inv VO;
-        t_set VE \<subseteq> univ; t_set VO \<subseteq> univ; dist_invar D S;
-        Vtx Even ` t_set VE \<union> Vtx Odd ` t_set VO \<subseteq> S\<rbrakk> \<Longrightarrow>
-     <edges_assn edges Ei * mate_assn m Mi * imp_vis_assn VE VEi * imp_vis_assn VO VOi *
-      imp_dist_assn D Di>
-       copies_graph_imp Ei Mi VEi VOi Di
-     <\<lambda>(Gi, CVi). edges_assn edges Ei * mate_assn m Mi * imp_vis_assn VE VEi * imp_vis_assn VO VOi *
-           imp_dist_assn D Di *
-           cgraph_assn (CGraph.from_list (copies_edges_dist edges m (t_set VE) (t_set VO) (dist_lookup D)))
-             Gi *
-           set_assn (dVs (set (copies_edges_dist edges m (t_set VE) (t_set VO) (dist_lookup D)))) CVi>"
-  and phase_roots_rule:
-    "\<And>vs Vi m Mi VO VOi D Di S. \<lbrakk>set vs \<subseteq> univ; length vs \<le> cap; vset_inv VO; t_set VO \<subseteq> univ; dist_invar D S;
-        Vtx Odd ` t_set VO \<subseteq> S\<rbrakk> \<Longrightarrow>
-     <verts_assn vs Vi * mate_assn m Mi * imp_vis_assn VO VOi * imp_dist_assn D Di>
-       phase_roots_imp Vi Mi VOi Di
-     <\<lambda>Ri. verts_assn vs Vi * mate_assn m Mi * imp_vis_assn VO VOi * imp_dist_assn D Di *
-           (\<exists>\<^sub>AR. stack_assn R Ri *
-                  \<up>(stack_invar R \<and> stack_abstract R = phase_roots_dist vs m (t_set VO) (dist_lookup D)))>"
-  and level_zero_rule:
-    "\<And>D Di w. vtx w \<in> univ \<Longrightarrow>
-     <imp_dist_assn D Di> level_zero_imp Di w <\<lambda>r. imp_dist_assn D Di * \<up>(r \<longleftrightarrow> dist_lookup D w = 0)>"
-  and commit_path_rule:
-    "\<And>C Ci p Si A Ai ps Psi. \<lbrakk>C \<subseteq> vtx -` univ; A \<subseteq> vtx -` univ; set p \<subseteq> vtx -` univ\<rbrakk> \<Longrightarrow>
-     <set_assn C Ci * (\<exists>\<^sub>AR. stack_assn R Si * \<up>(stack_invar R \<and> stack_abstract R = p)) *
-      set_assn A Ai * paths_assn ps Psi>
-       commit_path_imp Ci Si Ai Psi
-     <\<lambda>(Ai', Psi'). set_assn C Ci *
-                   (\<exists>\<^sub>AR. stack_assn R Si * \<up>(stack_invar R \<and> stack_abstract R = [])) *
-                   set_assn (A \<union> {w \<in> C. vtx w \<in> vtx ` set p}) Ai' *
-                   paths_assn (p # ps) Psi'>"
-  and set_empty_rule: "<emp> set_empty_imp <set_assn {}>"
-  and paths_empty_rule: "<emp> paths_empty_imp <paths_assn []>"
+context indexed_set_cursor_imp
 begin
 
-subsection \<open>One phase, for a fixed input and matching\<close>
+definition "idx_any Ci = (\<exists>\<^sub>AC. idx_assn C Ci * \<up>(idx_invar C))"
 
-context
-  fixes Gin vs edges X Y
-  assumes input: "hk_input.Hopcroft_Karp_axiom Gin vs" "bipartite (hk_input.ugraph_abs Gin) X Y"
-    and edges: "set edges = G.digraph_abs Gin"
-    and input_univ: "dVs (G.digraph_abs Gin) \<subseteq> univ"
-    and capacity: "2 * length vs \<le> cap"
+end
+
+subsection \<open>The programs\<close>
+
+locale Hopcroft_Karp_Phase_imp_code =
+  bfs: Hopcroft_Karp_BFS_imp_code nil dinf mate_get_imp dist_get_imp dist_upd_imp adj_fold_imp
+    front_clear_imp front_push_imp front_is_empty_imp front_it_init front_it_has_next
+    front_it_next left_it_init left_it_has_next left_it_next +
+  lcc: Layered_Cursors_imp_code nil dinf mate_get_imp dist_get_imp vset_isin_imp base_has_imp
+    base_current_imp base_move_imp base_reset_imp done_isin_imp done_insert_imp done_clear_imp
+    left_it_init left_it_has_next left_it_next
+  for nil :: "'v::heap" and dinf :: nat
+    and mate_get_imp :: "'mi \<Rightarrow> 'v \<Rightarrow> 'v Heap"
+    and dist_get_imp :: "'di \<Rightarrow> 'v \<Rightarrow> nat Heap"
+    and dist_upd_imp
+    and adj_fold_imp :: "'bi \<Rightarrow> 'v \<Rightarrow> ('v \<Rightarrow> unit \<Rightarrow> unit Heap) \<Rightarrow> unit \<Rightarrow> unit Heap"
+    and front_clear_imp :: "'fi \<Rightarrow> unit Heap"
+    and front_push_imp front_is_empty_imp front_it_init front_it_has_next front_it_next
+    and left_it_init :: "'li \<Rightarrow> 'lit Heap"
+    and left_it_has_next left_it_next vset_isin_imp
+    and base_has_imp :: "'bi \<Rightarrow> 'v \<Rightarrow> bool Heap"
+    and base_current_imp base_move_imp base_reset_imp
+    and done_isin_imp :: "'doi \<Rightarrow> 'v \<Rightarrow> bool Heap"
+    and done_insert_imp done_clear_imp +
+  fixes dist_clear_imp :: "'di \<Rightarrow> unit Heap"
+    and seen_isin_imp :: "'si \<Rightarrow> 'v \<Rightarrow> bool Heap"
+    and seen_insert_imp :: "'v \<Rightarrow> 'si \<Rightarrow> unit Heap"
+    and seen_clear_imp :: "'si \<Rightarrow> unit Heap"
+    and stack_is_empty_imp :: "'ki \<Rightarrow> bool Heap"
+    and stack_top_imp :: "'ki \<Rightarrow> 'v Heap"
+    and stack_push_imp :: "'ki \<Rightarrow> 'v \<Rightarrow> unit Heap"
+    and stack_pop_imp :: "'ki \<Rightarrow> unit Heap"
 begin
 
-context
-  fixes m
-  assumes m_invar: "mate_invar (hk_input.ugraph_abs Gin) m" and m_free: "free_vertices vs m \<noteq> []"
+text \<open>The depth-first search on the iterators over the layered graph.\<close>
+
+sublocale dfs: Hopcroft_Karp_DFS_imp_code lcc.lc_target_imp lcc.lc_has_imp lcc.lc_current_imp
+  lcc.lc_move_imp seen_isin_imp seen_insert_imp stack_is_empty_imp stack_top_imp stack_push_imp
+  stack_pop_imp .
+
+text \<open>Moving the content of the stack into the store, top first, in front of position
+  @{term i}.\<close>
+
+partial_function (heap) copy_stack_imp :: "'ki \<Rightarrow> 'v array \<Rightarrow> nat \<Rightarrow> nat Heap" where
+  "copy_stack_imp Ki Pa i = do {
+     e \<leftarrow> stack_is_empty_imp Ki;
+     if e then return i
+     else do {
+       v \<leftarrow> stack_top_imp Ki;
+       stack_pop_imp Ki;
+       _ \<leftarrow> Array.upd (i - 1) v Pa;
+       copy_stack_imp Ki Pa (i - 1) } }"
+
+definition "store_path_imp Ki Pa pe = do {
+   _ \<leftarrow> Array.upd (pe - 1) nil Pa;
+   copy_stack_imp Ki Pa (pe - 1) }"
+
+text \<open>One step of the searches: a search from the root @{term r}, unless it is seen already.
+  The store is filled down to position @{term pe}.\<close>
+
+definition "search_step_imp Ci Si Ki Pa r pe = do {
+   s \<leftarrow> seen_isin_imp Si r;
+   if s then return pe
+   else do {
+     f \<leftarrow> dfs.dfs_imp r Ci Si Ki;
+     if f then store_path_imp Ki Pa pe else return pe } }"
+
+text \<open>The phase. It returns the position from which on the store holds the paths.\<close>
+
+definition "phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa = do {
+   dist_clear_imp Di;
+   fl \<leftarrow> bfs.bfs_imp Li Bi Mi Di Fc Fn;
+   n \<leftarrow> Array.len Pa;
+   (case fl of
+      None \<Rightarrow> return n
+    | Some k \<Rightarrow> do {
+        seen_clear_imp Si;
+        lcc.lc_init_imp (Mi, Di, Li, Bi, Doi);
+        bfs.sources_imp Li Mi Fn;
+        bfs.front_fold_imp Fn (search_step_imp (Mi, Di, Li, Bi, Doi) Si Ki Pa) n }) }"
+
+text \<open>The store of capacity @{term N} holds the paths @{term ps} from position @{term pe} on,
+  each followed by @{term nil}.\<close>
+
+definition "store_assn N ps Pa pe =
+  (\<exists>\<^sub>Axs. Pa \<mapsto>\<^sub>a xs *
+          \<up>(length xs = N \<and> pe \<le> N \<and> drop pe xs = concat (map (\<lambda>p. p @ [nil]) ps)))"
+
+end
+
+subsection \<open>The proof locale\<close>
+
+text \<open>As in the Hungarian method, the proof locale extends the proofs locale of the functional
+  algorithm, @{locale Hopcroft_Karp_thms}, whose data structures keep their generic types, with
+  the specifications of the imperative data structures:
+  \<^item> the mate map of the matching @{term M}, which is only read;
+  \<^item> the independent base cursors over the neighbourhoods of the left vertices
+    (@{locale indexed_set_cursor_imp}), which can be reset to @{term base_init}. The breadth-first
+    search folds over the same imperative collection, whatever the state of its cursors: the
+    fold @{term adj_fold_imp} on the base cursors refines the fold over the neighbourhoods
+    @{term adj} (\<open>base_fold_rule\<close>). So one imperative collection, e.g.\ one CSR, serves
+    both searches;
+  \<^item> the distances, a fixed-universe map with the sentinel @{term dinf} for \<open>\<infinity>\<close>, which can be
+    reset to @{term dist_init};
+  \<^item> the left vertices, a fixed-universe set that is iterated in the order @{term lst};
+  \<^item> the seen set and the done set, fixed-universe sets that can be cleared;
+  \<^item> the stack of the depth-first search, and the frontiers of the breadth-first search, which
+    are iterated in the order @{term front_lst} (@{locale frontier_imp}).
+
+  The further assumptions are the invariant of @{term M}, that the folds of the functional
+  algorithm follow the orders of the imperative iterations, and the bounds on the sentinel and on
+  the capacity of the stack. The functional phase for @{term M} is obtained from
+  @{locale Hopcroft_Karp_thms}: it instantiates the functional phase with the iterators of the
+  layered graph (@{thm [source] Hopcroft_Karp_thms.phase_thms}), and it defines the result
+  @{term Hopcroft_Karp.hk_phase} of the phase that the top loop uses.\<close>
+
+locale Hopcroft_Karp_Phase_imp =
+  Hopcroft_Karp_thms where nil = nil +
+  base_imp: indexed_set_cursor_imp where idx_invar = base_invar and idx_abstract = base_abstract
+    and K = K and idx_current = base_current and idx_has = base_has
+    and idx_iterated = base_iterated and idx_remaining = base_remaining and idx_move = base_move
+    and idx_assn = base_assn and idx_current_imp = base_current_imp
+    and idx_has_imp = base_has_imp and idx_move_imp = base_move_imp +
+  dist: fixed_univ_map_imp where K = dist_K and fixed_univ_map_invar = dist_invar
+    and fixed_univ_map_upd = dist_upd and fixed_univ_map_lookup = dist_lookup
+    and fixed_univ_map_val = "dist_dec dinf" and fixed_univ_map_assn = dist_assn
+    and fixed_univ_map_upd_imp = dist_upd_imp and fixed_univ_map_lookup_imp = dist_get_imp +
+  dist_clear: fixed_univ_map_clear_imp where K = dist_K and fixed_univ_map_invar = dist_invar
+    and fixed_univ_map_lookup = dist_lookup and fixed_univ_map_val = "dist_dec dinf"
+    and fixed_univ_map_assn = dist_assn and fixed_univ_map_lookup_imp = dist_get_imp
+    and fixed_univ_map_init = dist_init and fixed_univ_map_clear_imp = dist_clear_imp +
+  vset_imp: fixed_univ_set_basic_imp where U = vset_U and fixed_univ_set_invar = vset_invar
+    and fixed_univ_set_abstract = vset_to_set and fixed_univ_set_empty = vset_empty
+    and fixed_univ_set_insert = vset_insert and fixed_univ_set_delete = vset_delete
+    and fixed_univ_set_isin = vset_isin and fixed_univ_set_assn = vset_assn
+    and fixed_univ_set_insert_imp = vset_insert_imp and fixed_univ_set_delete_imp = vset_delete_imp
+    and fixed_univ_set_isin_imp = vset_isin_imp +
+  left: fixed_univ_set_iterate_imp where U = vset_U and set_invar = vset_invar
+    and set_abstract = vset_to_set and set_assn = vset_assn and lst = lst and is_it = left_is_it
+    and it_init = left_it_init and it_has_next = left_it_has_next and it_next = left_it_next +
+  seen_imp: fixed_univ_set_clear_imp where U = U and fixed_univ_set_invar = seen_invar
+    and fixed_univ_set_abstract = seen_abstract and fixed_univ_set_empty = seen_empty
+    and fixed_univ_set_insert = seen_insert and fixed_univ_set_delete = seen_delete
+    and fixed_univ_set_isin = seen_isin and fixed_univ_set_assn = seen_assn
+    and fixed_univ_set_insert_imp = seen_insert_imp and fixed_univ_set_delete_imp = seen_delete_imp
+    and fixed_univ_set_isin_imp = seen_isin_imp and fixed_univ_set_clear_imp = seen_clear_imp +
+  done_imp: fixed_univ_set_clear_imp where U = K and fixed_univ_set_invar = done_invar
+    and fixed_univ_set_abstract = done_abstract and fixed_univ_set_empty = done_empty
+    and fixed_univ_set_insert = done_insert and fixed_univ_set_delete = done_delete
+    and fixed_univ_set_isin = done_isin and fixed_univ_set_assn = done_assn
+    and fixed_univ_set_insert_imp = done_insert_imp and fixed_univ_set_delete_imp = done_delete_imp
+    and fixed_univ_set_isin_imp = done_isin_imp and fixed_univ_set_clear_imp = done_clear_imp +
+  stk: bounded_stack_imp cap stack_invar stack_abstract stack_empty stack_push stack_pop stack_top
+    stack_is_empty stack_assn stack_empty_imp stack_push_imp stack_pop_imp stack_top_imp
+    stack_is_empty_imp +
+  front: frontier_imp front_U front_invar front_set front_empty front_push front_is_empty
+    front_lst front_assn front_clear_imp front_push_imp front_is_empty_imp front_is_it
+    front_it_init front_it_has_next front_it_next +
+  code: Hopcroft_Karp_Phase_imp_code nil dinf mate_get_imp dist_get_imp dist_upd_imp
+    adj_fold_imp front_clear_imp front_push_imp front_is_empty_imp front_it_init front_it_has_next
+    front_it_next left_it_init left_it_has_next left_it_next vset_isin_imp base_has_imp
+    base_current_imp base_move_imp base_reset_imp done_isin_imp done_insert_imp done_clear_imp
+    dist_clear_imp seen_isin_imp seen_insert_imp seen_clear_imp stack_is_empty_imp stack_top_imp
+    stack_push_imp stack_pop_imp
+  for nil :: "'v::heap" and dinf and adj_fold_imp
+    and base_assn base_current_imp base_has_imp base_move_imp
+    and dist_assn dist_upd_imp dist_get_imp dist_clear_imp
+    and vset_assn vset_insert_imp vset_delete_imp vset_isin_imp
+    and lst left_is_it left_it_init left_it_has_next left_it_next
+    and seen_assn seen_insert_imp seen_delete_imp seen_isin_imp seen_clear_imp
+    and done_assn done_insert_imp done_delete_imp done_isin_imp done_clear_imp
+    and cap stack_invar and stack_abstract :: "'s \<Rightarrow> 'v list"
+    and stack_empty stack_push stack_pop stack_top stack_is_empty
+    and stack_assn stack_empty_imp stack_push_imp stack_pop_imp stack_top_imp stack_is_empty_imp
+    and front_lst front_assn front_clear_imp front_push_imp front_is_empty_imp front_is_it
+    and front_it_init front_it_has_next front_it_next base_reset_imp mate_get_imp +
+  fixes M and mate_assn
+  assumes M_invar: "aug.invar_matching G M"
+    and mate_get_rule:
+      "v \<in> mate_K \<Longrightarrow> <mate_assn M Mi> mate_get_imp Mi v <\<lambda>r. mate_assn M Mi * \<up>(r = mate_get M v)>"
+    and vset_iterate_src_lst:
+      "\<And>V f init. vset_invar V \<Longrightarrow> vset_iterate_src f init V = foldl f init (lst (vset_to_set V))"
+    and vset_iterate_cur_lst:
+      "\<And>V f init. vset_invar V \<Longrightarrow> vset_iterate_cur f init V = foldl f init (lst (vset_to_set V))"
+    and front_iterate_rs_lst:
+      "\<And>F f init. front_invar F \<Longrightarrow> front_iterate_rs f init F = foldl f init (front_lst F)"
+    and front_iterate_dm_lst:
+      "\<And>F f init. front_invar F \<Longrightarrow> front_iterate_dm f init F = foldl f init (front_lst F)"
+    and front_iterate_ls_lst:
+      "\<And>F f init. front_invar F \<Longrightarrow> front_iterate_ls f init F = foldl f init (front_lst F)"
+    and front_iterate_search_lst:
+      "\<And>F f init. front_invar F \<Longrightarrow> front_iterate_search f init F = foldl f init (front_lst F)"
+    and left_univ: "L \<union> R \<subseteq> vset_U"
+    and dinf_bound: "card (L \<union> R) < dinf"
+    and cap: "card (L \<union> R) \<le> cap"
+    and base_reset_rule:
+      "base_invar C \<Longrightarrow> <base_assn C Bi> base_reset_imp Bi <\<lambda>_. base_assn base_init Bi>"
+    and base_fold_rule:
+      "\<lbrakk>base_invar C; l \<in> adj_K;
+        \<And>acc acci x. x \<in> adj_abstract adj l \<Longrightarrow>
+          <acc_assn acc acci> fi x acci <\<lambda>r. acc_assn (f x acc) r>\<rbrakk> \<Longrightarrow>
+       <base_assn C Bi * acc_assn acc acci> adj_fold_imp Bi l fi acci
+       <\<lambda>r. base_assn C Bi * acc_assn (adj_fold adj l f acc) r>"
 begin
 
-lemmas phase_bfs_axiom' = phase_bfs_axiom[OF input edges m_invar m_free]
-lemmas bfs_state_eq' = bfs_state_eq[OF input edges m_invar m_free]
-lemmas isin_bfs_dag' = isin_bfs_dag[OF input edges m_invar m_free]
-lemmas copies_graph_layered' = copies_graph_layered[OF input edges m_invar m_free]
-lemmas copy_roots_in_graph' = copy_roots_in_graph[OF input edges m_invar m_free]
-lemmas blocked_copies_props' = blocked_copies_props[OF input edges m_invar m_free]
-lemmas hopcroft_karp_phase_unfold' = hopcroft_karp_phase_unfold[OF input edges m_invar m_free]
-lemmas bfs_sources_props' = bfs_sources_props[OF input edges m_invar]
-lemmas visited_odd_inv' = visited_odd_inv[OF input edges m_invar m_free]
 
-lemma input_in_univ:
-  "set edges \<subseteq> univ \<times> univ" "set vs \<subseteq> univ"
-  "G.digraph_abs (matching_graph edges m) \<subseteq> univ \<times> univ"
-  "G.digraph_abs (non_matching_graph edges m) \<subseteq> univ \<times> univ"
+subsection \<open>The path store\<close>
+
+abbreviation "store_assn \<equiv> code.store_assn"
+
+lemma length_store:
+  "length (concat (map (\<lambda>p. p @ [nil]) ps)) = sum_list (map length ps) + length ps"
+  by (induction ps) auto
+
+lemma store_used:
+  "drop pe xs = concat (map (\<lambda>p. p @ [nil]) ps) \<Longrightarrow>
+     length xs - pe = sum_list (map length ps) + length ps"
 proof-
-  show E: "set edges \<subseteq> univ \<times> univ"
-  proof clarify
-    fix u v
-    assume "(u, v) \<in> set edges"
-    hence "u \<in> dVs (G.digraph_abs Gin)" "v \<in> dVs (G.digraph_abs Gin)"
-      unfolding edges
-      by blast+
-    thus "u \<in> univ \<and> v \<in> univ"
-      using input_univ
-      by blast
-  qed
-  show "set vs \<subseteq> univ"
-    using input_univ input_props(5)[OF input edges]
+  assume "drop pe xs = concat (map (\<lambda>p. p @ [nil]) ps)"
+  hence "length (drop pe xs) = sum_list (map length ps) + length ps"
+    using length_store[of ps]
     by simp
-  show "G.digraph_abs (matching_graph edges m) \<subseteq> univ \<times> univ"
-       "G.digraph_abs (non_matching_graph edges m) \<subseteq> univ \<times> univ"
-    using E
-    by (auto simp: matched_edges_def unmatched_edges_def)
+  thus ?thesis
+    by simp
 qed
 
-lemma bfs_G_univ:
-  "E \<subseteq> phase_bfs.G (matching_graph edges m) (non_matching_graph edges m) \<Longrightarrow> E \<subseteq> univ \<times> univ"
-  "A \<subseteq> dVs (phase_bfs.G (matching_graph edges m) (non_matching_graph edges m)) \<Longrightarrow> A \<subseteq> univ"
-proof-
-  have "phase_bfs.G (matching_graph edges m) (non_matching_graph edges m) \<subseteq> univ \<times> univ"
-    using input_in_univ(3,4)
-    by (simp add: phase_bfs.G_def)
-  thus "E \<subseteq> phase_bfs.G (matching_graph edges m) (non_matching_graph edges m) \<Longrightarrow> E \<subseteq> univ \<times> univ"
-       "A \<subseteq> dVs (phase_bfs.G (matching_graph edges m) (non_matching_graph edges m)) \<Longrightarrow> A \<subseteq> univ"
-    by (fastforce simp: dVs_def)+
-qed
+lemma drop_upd:
+  "i < length xs \<Longrightarrow> drop i (list_update xs (i) v) = v # drop (Suc i) xs"
+  using Cons_nth_drop_Suc[of i "list_update xs i v"]
+  by simp
 
-text \<open>The distance BFS of this phase.\<close>
+lemma drop_upd_prev:
+  "\<lbrakk>0 < i; i \<le> length xs\<rbrakk> \<Longrightarrow> drop (i - Suc 0) (list_update xs (i - Suc 0) v) = v # drop i xs"
+  using drop_upd[of "i - Suc 0" xs v]
+  by simp
 
-interpretation bfs_dist: Alt_BFS_distance
-  where lookup_neighb = lookup and lookup_dist = lookup_dist and empty_dist = empty_dist
-    and update_dist = update_dist and delete_dist = delete_dist and invar_dist = invar_dist
-    and srcs = "bfs_sources vs m" and matching = "matching_graph edges m"
-    and unmatching = "non_matching_graph edges m"
-    and expand_tree = expand_tree and next_frontier_impl = next_frontier_impl
-    and upd_dists = upd_dists and init_dists = "init_dists_of (bfs_sources vs m)"
-    and next_frontier_and_visited = next_frontier_and_visited and set_all_dists = set_all_dists
-    and dist_lookup = dist_lookup and dist_invar = dist_invar and some_dist = some_dist
-proof(intro Alt_BFS_distance.intro Alt_BFS_distance_axioms.intro)
-  show "Alt_BFS.BFS empty delete insert isin t_set sel update adjmap_inv vset_empty vset_delete
-          vset_inv union inter diff lookup lookup_dist empty_dist update_dist delete_dist invar_dist
-          (bfs_sources vs m) expand_tree next_frontier_impl upd_dists
-          (init_dists_of (bfs_sources vs m))"
-    by (rule BFS)
-qed ((erule next_frontier_and_visited[OF _ _ _ bfs_G_univ(1) bfs_G_univ(2) bfs_G_univ(2)];
-      assumption) |
-     (rule set_all_dists[OF _ bfs_G_univ(2)]; assumption) |
-     (rule some_dist) | (rule vset_empty_unique; assumption))+
-
-text \<open>The final state of the distance BFS determines the visited sets, the distances of the
-  visited copies and the DAG of the BFS of the phase.\<close>
-
-abbreviation "dist_final \<equiv> bfs_dist.Alt_BFS_dist_impl bfs_dist.initial_dist_state"
-
-lemma dist_final_props:
-  "vset_inv (d_vis_even dist_final)" "vset_inv (d_vis_odd dist_final)"
-  "dist_invar (d_dists dist_final)
-     (Vtx Even ` t_set (d_vis_even dist_final) \<union> Vtx Odd ` t_set (d_vis_odd dist_final))"
-  "t_set (d_vis_even dist_final) \<subseteq> univ" "t_set (d_vis_odd dist_final) \<subseteq> univ"
-  "t_set (d_vis_odd dist_final) = t_set (visited_odd (bfs_state vs edges m))"
-  "G.digraph_abs (bfs_dag vs edges m) =
-     bfs_dist.dist_dag (t_set (d_vis_even dist_final)) (t_set (d_vis_odd dist_final))
-       (dist_lookup (d_dists dist_final))"
-  "v \<in> t_set (d_vis_even dist_final) \<Longrightarrow>
-     lookup_dist (distances (bfs_state vs edges m)) (Vtx Even v) =
-       Some (enat (dist_lookup (d_dists dist_final) (Vtx Even v)))"
-  "v \<in> t_set (d_vis_odd dist_final) \<Longrightarrow>
-     lookup_dist (distances (bfs_state vs edges m)) (Vtx Odd v) =
-       Some (enat (dist_lookup (d_dists dist_final) (Vtx Odd v)))"
-proof-
-  have "bfs_dist.dist_rel (bfs_state vs edges m) dist_final"
-    using bfs_dist.dist_rel_final[OF phase_bfs_axiom']
-    by (simp add: bfs_state_eq')
-  note R = this[unfolded bfs_dist.dist_rel_def]
-  show "vset_inv (d_vis_even dist_final)"
-    using R by blast
-  show "vset_inv (d_vis_odd dist_final)"
-    using R by blast
-  show "dist_invar (d_dists dist_final)
-          (Vtx Even ` t_set (d_vis_even dist_final) \<union> Vtx Odd ` t_set (d_vis_odd dist_final))"
-    using R by blast
-  show "t_set (d_vis_odd dist_final) = t_set (visited_odd (bfs_state vs edges m))"
-    using R by blast
-  show "G.digraph_abs (bfs_dag vs edges m) =
-          bfs_dist.dist_dag (t_set (d_vis_even dist_final)) (t_set (d_vis_odd dist_final))
-            (dist_lookup (d_dists dist_final))"
-    using R by blast
-  show "t_set (d_vis_even dist_final) \<subseteq> univ"
-    using R bfs_G_univ(2)[of "t_set (d_vis_even dist_final)"] by blast
-  show "t_set (d_vis_odd dist_final) \<subseteq> univ"
-    using R bfs_G_univ(2)[of "t_set (d_vis_odd dist_final)"] by blast
-  show "v \<in> t_set (d_vis_even dist_final) \<Longrightarrow>
-          lookup_dist (distances (bfs_state vs edges m)) (Vtx Even v) =
-            Some (enat (dist_lookup (d_dists dist_final) (Vtx Even v)))"
-    using R by blast
-  show "v \<in> t_set (d_vis_odd dist_final) \<Longrightarrow>
-          lookup_dist (distances (bfs_state vs edges m)) (Vtx Odd v) =
-            Some (enat (dist_lookup (d_dists dist_final) (Vtx Odd v)))"
-    using R by blast
-qed
-text \<open>Hence the graph of copies, its levels and the roots are determined by the visited sets and
-  the distances.\<close>
-
-lemma copies_edges_dist_eq:
-  "copies_edge_list vs edges m =
-     copies_edges_dist edges m (t_set (d_vis_even dist_final)) (t_set (d_vis_odd dist_final))
-       (dist_lookup (d_dists dist_final))"
-proof-
-  have dag: "isin (G.neighbourhood (bfs_dag vs edges m) u) v \<longleftrightarrow>
-               (u, v) \<in> bfs_dist.dist_dag (t_set (d_vis_even dist_final))
-                          (t_set (d_vis_odd dist_final)) (dist_lookup (d_dists dist_final))" for u v
-    by (simp only: isin_bfs_dag' dist_final_props(7))
-  show ?thesis (*takes long*)
-    unfolding copies_edges_def copies_edges_dist_def dag bfs_dist.dist_dag_def
-    by (intro arg_cong[where f = concat] map_cong refl)
-       (auto simp: matched_edges_def unmatched_edges_def)
-qed
-
-lemma copies_graph_dVs:
-  "dVs (CGraph.digraph_abs (copies_graph vs edges m)) \<subseteq>
-     Vtx Even ` t_set (d_vis_even dist_final) \<union> Vtx Odd ` t_set (d_vis_odd dist_final)"
-  by (fastforce simp: copies_edges_dist_eq copies_edges_dist_def dVs_def split: if_splits)
-
-lemma level_eq:
-  "w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m)) \<Longrightarrow>
-   level vs edges m w = dist_lookup (d_dists dist_final) w"
-  using copies_graph_dVs dist_final_props(8,9)
-  by (auto simp: copy_level_def)
-
-lemma copy_roots_eq:
-  "copy_roots vs edges m =
-     phase_roots_dist vs m (t_set (d_vis_odd dist_final)) (dist_lookup (d_dists dist_final))"
-proof-
-  let ?FO = "filter (\<lambda>t. t \<in> t_set (d_vis_odd dist_final)) (free_vertices vs m)"
-  have F: "filter (\<lambda>t. isin (visited_odd (bfs_state vs edges m)) t) (free_vertices vs m) = ?FO"
-    by (simp add: G.vset.set.set_isin[OF visited_odd_inv'] dist_final_props(6))
-  have L: "copy_level (distances (bfs_state vs edges m)) (Vtx Odd t) =
-             dist_lookup (d_dists dist_final) (Vtx Odd t)" if "t \<in> set ?FO" for t
-    using that dist_final_props(9)
-    by (simp add: copy_level_def)
-  show ?thesis
-  proof(cases ?FO)
-    case (Cons t0 ts)
-    have M: "map (\<lambda>t. copy_level (distances (bfs_state vs edges m)) (Vtx Odd t)) ts =
-             map (\<lambda>t. dist_lookup (d_dists dist_final) (Vtx Odd t)) ts"
-      using L
-      by (intro map_cong) (simp_all add: Cons)
-    have T: "copy_level (distances (bfs_state vs edges m)) (Vtx Odd t0) =
-             dist_lookup (d_dists dist_final) (Vtx Odd t0)"
-      using L
-      by (simp add: Cons)
-    have P: "filter (\<lambda>t. copy_level (distances (bfs_state vs edges m)) (Vtx Odd t) = k) (t0 # ts) =
-             filter (\<lambda>t. dist_lookup (d_dists dist_final) (Vtx Odd t) = k) (t0 # ts)" for k
-      using L
-      by (intro filter_cong refl) (simp add: Cons)
-    show ?thesis
-      unfolding phase_roots_def phase_roots_dist_def F Let_def Cons list.sel M T P
-      by simp  qed (simp add: phase_roots_def phase_roots_dist_def F)
-qed
-
-subsection \<open>The imperative BFS of the phase\<close>
-
-context
-  fixes Mgi Ugi :: 'imp_G
-begin
-
-interpretation bfs_imp: Alt_BFS_Imperative
-  where lookup_neighb = lookup and lookup_dist = lookup_dist and empty_dist = empty_dist
-    and update_dist = update_dist and delete_dist = delete_dist and invar_dist = invar_dist
-    and srcs = "bfs_sources vs m" and matching = "matching_graph edges m"
-    and unmatching = "non_matching_graph edges m"
-    and expand_tree = expand_tree and next_frontier_impl = next_frontier_impl
-    and upd_dists = upd_dists and init_dists = "init_dists_of (bfs_sources vs m)"
-    and next_frontier_and_visited = next_frontier_and_visited and set_all_dists = set_all_dists
-    and dist_lookup = dist_lookup and dist_invar = dist_invar and some_dist = some_dist
-    and next_frontier_and_visited_imp = next_frontier_and_visited_imp
-    and set_all_dists_imp = set_all_dists_imp and imp_cf_is_empty = imp_cf_is_empty
-    and imp_src_to_cf = imp_src_to_cf and set_srcs_visited = set_srcs_visited
-    and matching_imp = Mgi and unmatching_imp = Ugi
-    and graph_assn = graph_assn and imp_src_assn = imp_src_assn and imp_cf_assn = imp_cf_assn
-    and imp_vis_assn = imp_vis_assn and imp_dist_assn = imp_dist_assn
-proof(intro Alt_BFS_Imperative.intro Alt_BFS_Imperative_axioms.intro
-            bfs_dist.Alt_BFS_distance_axioms)
-qed (rule imp_cf_is_empty_rule imp_src_to_cf_rule set_srcs_visited_rule |     (rule next_frontier_and_visited_imp_rule[OF _ _ _ bfs_G_univ(1) bfs_G_univ(2) bfs_G_univ(2)];
-      assumption) |
-     (rule set_all_dists_imp_rule[OF _ bfs_G_univ(2)]; assumption))+
-
-lemma \<^marker>\<open>provenance ai_human\<close> bfs_run_rule:
-  "<graph_assn (matching_graph edges m) Mgi * graph_assn (non_matching_graph edges m) Ugi *
-    imp_vis_assn vset_empty VEi * imp_vis_assn vset_empty VOi * imp_src_assn (bfs_sources vs m) Fi *
-    imp_dist_assn some_dist Di>
-     bfs.Alt_BFS_run_imp Mgi Ugi VEi VOi Fi Di
-   <\<lambda>ti. graph_assn (matching_graph edges m) Mgi * graph_assn (non_matching_graph edges m) Ugi *
-         imp_cf_assn (d_frontier dist_final) (i_frontier ti) *
-         imp_vis_assn (d_vis_even dist_final) (i_vis_even ti) *
-         imp_vis_assn (d_vis_odd dist_final) (i_vis_odd ti) *
-         imp_dist_assn (d_dists dist_final) (i_dists ti)>"
-  by (sep_auto heap: bfs_imp.Alt_BFS_run_imp_rule[OF phase_bfs_axiom'] simp: bfs_imp.state_assn_def)
-
-end
-
-subsection \<open>The graph of copies within the universe\<close>
-
-lemma copies_graph_vtx:
-  "dVs (CGraph.digraph_abs (copies_graph vs edges m)) \<subseteq> vtx -` dVs (G.digraph_abs Gin)"
-proof
-  fix w
-  assume "w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m))"
-  then obtain e where "e \<in> set (copies_edge_list vs edges m)" "w = fst e \<or> w = snd e"
-    by (auto simp: dVs_def)
-  then obtain u v where "(u, v) \<in> set edges" "vtx w = u \<or> vtx w = v"
-    by (auto simp: copies_edges_def split: if_splits)
-  thus "w \<in> vtx -` dVs (G.digraph_abs Gin)"
-    unfolding edges
+lemma copy_stack_imp_rule:
+  "\<lbrakk>length st \<le> i; i \<le> length xs\<rbrakk> \<Longrightarrow>
+   <stk.stack_list_assn st Ki * Pa \<mapsto>\<^sub>a xs> code.copy_stack_imp Ki Pa i
+   <\<lambda>i'. stk.stack_list_assn [] Ki * Pa \<mapsto>\<^sub>a (take (i - length st) xs @ rev st @ drop i xs) *
+        \<up>(i' = i - length st)>"
+proof(induction st arbitrary: i xs)
+  case Nil
+  thus ?case
+    by (subst code.copy_stack_imp.simps) (sep_auto heap: stk.stack_is_empty_list_rule)
+next
+  case (Cons v st)
+  have i: "0 < i" "i - 1 \<le> length (list_update xs (i - 1) v)" "length st \<le> i - 1"
+    using Cons.prems
     by auto
+  have xs': "take (i - 1 - length st) (list_update xs (i - 1) v) @ rev st @
+               drop (i - 1) (list_update xs (i - 1) v) =
+             take (i - length (v # st)) xs @ rev (v # st) @ drop i xs"
+    using i Cons.prems(2)
+    by (simp add: drop_upd_prev list_update_beyond)
+  note IH = Cons.IH[OF i(3,2), unfolded xs']
+  show ?case
+    using i(1) Cons.prems(2)
+    by (subst code.copy_stack_imp.simps)
+       (sep_auto heap: stk.stack_is_empty_list_rule stk.stack_top_list_rule
+                       stk.stack_pop_list_rule IH)
 qed
 
-lemma copies_graph_univ: "dVs (CGraph.digraph_abs (copies_graph vs edges m)) \<subseteq> vtx -` univ"
-  using copies_graph_vtx input_univ
-  by blast
-
-lemma vtx_vimage: "vtx -` A = Vtx Even ` A \<union> Vtx Odd ` A"
-proof(intro set_eqI iffI)
-  fix w
-  assume "w \<in> vtx -` A"
-  moreover obtain p x where "w = Vtx p x"
-    by (cases w)
-  ultimately show "w \<in> Vtx Even ` A \<union> Vtx Odd ` A"
-    by (cases p) auto
-qed auto
-
-lemma copies_graph_card: "card (dVs (CGraph.digraph_abs (copies_graph vs edges m))) \<le> cap"
+lemma store_path_imp_rule:
+  assumes "length st + 1 \<le> pe"
+  shows "<stk.stack_list_assn st Ki * store_assn N ps Pa pe> code.store_path_imp Ki Pa pe
+         <\<lambda>pe'. stk.stack_list_assn [] Ki * store_assn N (rev st # ps) Pa pe' *
+               \<up>(pe' = pe - length st - 1)>"
 proof-
-  have fin: "finite (dVs (G.digraph_abs Gin))"
-    using input_props(5)[OF input edges]
-    by (metis List.finite_set)
-  have "card (dVs (CGraph.digraph_abs (copies_graph vs edges m))) \<le>
-          card (vtx -` dVs (G.digraph_abs Gin))"
-    using fin
-    by (intro card_mono copies_graph_vtx) (simp add: vtx_vimage)
-  also have "\<dots> \<le> card (Vtx Even ` dVs (G.digraph_abs Gin)) + card (Vtx Odd ` dVs (G.digraph_abs Gin))"
-    unfolding vtx_vimage
-    by (rule card_Un_le)
-  also have "\<dots> \<le> 2 * card (dVs (G.digraph_abs Gin))"
-    using card_image_le[OF fin, of "Vtx Even"] card_image_le[OF fin, of "Vtx Odd"]
-    by simp
-  also have "\<dots> \<le> 2 * length vs"
-    using card_length[of vs] input_props(5)[OF input edges]
-    by simp
-  finally show ?thesis
-    using capacity
-    by simp
+  have rule: "<stk.stack_list_assn st Ki * Pa \<mapsto>\<^sub>a xs> code.store_path_imp Ki Pa pe
+              <\<lambda>pe'. stk.stack_list_assn [] Ki * store_assn N (rev st # ps) Pa pe' *
+                    \<up>(pe' = pe - length st - 1)>"
+    if xs: "length xs = N" "pe \<le> N" "drop pe xs = concat (map (\<lambda>p. p @ [nil]) ps)" for xs
+  proof-
+    have i: "length st \<le> pe - 1" "pe - 1 \<le> length (list_update xs (pe - 1) nil)" "0 < pe"
+      using assms xs
+      by auto
+    define ys where "ys = take (pe - 1 - length st) (list_update xs (pe - 1) nil) @ rev st @
+                            drop (pe - 1) (list_update xs (pe - 1) nil)"
+    have lc: "length (concat (map (\<lambda>p. p @ [nil]) ps)) = N - pe"
+      using arg_cong[OF xs(3), of length] xs(1)
+      by simp
+    have ys: "length ys = N" "pe - Suc (length st) \<le> N"
+      "drop (pe - Suc (length st)) ys = rev st @ nil # concat (map (\<lambda>p. p @ [nil]) ps)"
+      using i xs lc
+      by (simp_all add: ys_def drop_upd_prev)
+    have run: "<stk.stack_list_assn st Ki * Pa \<mapsto>\<^sub>a xs> code.store_path_imp Ki Pa pe
+               <\<lambda>pe'. stk.stack_list_assn [] Ki * Pa \<mapsto>\<^sub>a ys * \<up>(pe' = pe - length st - 1)>"
+      unfolding code.store_path_imp_def ys_def
+      using i(3)
+      by (sep_auto heap: copy_stack_imp_rule[OF i(1,2)])
+    show ?thesis
+      using run
+      by (rule ht_cons_post) (sep_auto simp: code.store_assn_def ys)
+  qed
+  show ?thesis
+    unfolding code.store_assn_def[of N ps]
+    by (sep_auto heap: rule)
 qed
 
-lemma copies_graph_finite: "finite (dVs (CGraph.digraph_abs (copies_graph vs edges m)))"
-  by (simp add: dVs_eq)
+text \<open>The capacity of the path store uses @{thm sum_length_disjoint}: pairwise disjoint paths
+  of distinct vertices of a finite set have at most as many vertices in total as the set.\<close>
 
-lemma blocked_set:
-  "c_t_set (blocked vs edges m p) =
-     {w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m)). vtx w \<in> vtx ` set p}"
-proof(intro set_eqI iffI)
-  fix w
-  assume "w \<in> c_t_set (blocked vs edges m p)"
-  thus "w \<in> {w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m)). vtx w \<in> vtx ` set p}"
-    by (auto simp: blocked_copies_def dVs_copies_graph[OF input edges m_invar m_free])
-next
-  fix w
-  assume "w \<in> {w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m)). vtx w \<in> vtx ` set p}"
-  moreover obtain q x where "w = Vtx q x"
-    by (cases w)
-  ultimately show "w \<in> c_t_set (blocked vs edges m p)"
-    by (cases q) (auto simp: blocked_copies_def dVs_eq image_Un)
-qed
+end
 
-subsection \<open>The imperative incremental DFS of the phase\<close>
+subsection \<open>Abbreviations for the data structures with arbitrary content\<close>
 
-context
-  fixes Di :: 'imp_dist
+text \<open>The data structures that a phase resets before it uses them, by the definitions in the
+  contexts of their specifications.\<close>
+
+context Hopcroft_Karp_Phase_imp
 begin
 
-interpretation idfs_imp: IDFS_Imperative
-  where empty = c_empty and delete = c_delete and lookup = c_lookup and insert = c_insert
-    and isin = c_isin and t_set = c_t_set and sel = c_sel and update = c_update
-    and adjmap_inv = c_adjmap_inv and vset_empty = c_vset_empty and vset_delete = c_vset_delete
-    and vset_inv = c_vset_inv and union = c_union and inter = c_inter and diff = c_diff
-    and G = "copies_graph vs edges m" and lev = "level vs edges m"
-    and sel_unseen_imp = sel_unseen_imp and target_imp = "level_zero_imp Di"
-    and seen_init_imp = seen_init_imp and set_isin_imp = set_isin_imp
-    and set_insert_imp = set_insert_imp and stack_abstract = stack_abstract
-    and U = "dVs (CGraph.digraph_abs (copies_graph vs edges m))" and set_assn = set_assn
-    and fixed_univ_set_delete_imp = fixed_univ_set_delete_imp
-    and P = "\<lambda>w. level vs edges m w = 0" and graph_assn = cgraph_assn
-    and target_assn = "imp_dist_assn (d_dists dist_final) Di"
-proof(intro IDFS_Imperative.intro IDFS_Imperative_axioms.intro stk.bounded_stack_imp_axioms,
-      goal_cases)
-  case 1
+abbreviation "dist_any \<equiv> dist.fixed_univ_map_any"
+
+abbreviation "seen_any \<equiv> seen_imp.fixed_univ_set_any"
+
+abbreviation "base_any \<equiv> base_imp.idx_any"
+
+abbreviation "done_any \<equiv> done_imp.fixed_univ_set_any"
+
+abbreviation "front_any \<equiv> front.front_any"
+
+end
+
+subsection \<open>The parts of the phase\<close>
+
+text \<open>The functional phase for @{term M}, obtained from the functional algorithm as in
+  @{thm [source] Hopcroft_Karp_thms.phase_thms}, and the imperative breadth-first search,
+  iterators and depth-first search for it. The iterators and the depth-first search are those for
+  the distances that the breadth-first search computes.\<close>
+
+context Hopcroft_Karp_Phase_imp
+begin
+
+sublocale ph: Hopcroft_Karp_Phase_thms adj_invar adj_abstract adj_K adj_fold dist_K
+    dist_invar dist_upd dist_lookup mate_K nil aug.invar_matching aug.\<M> mate_get front_U
+    front_invar front_set front_empty front_push front_is_empty G L R front_iterate_rs
+    front_iterate_dm front_iterate_ls vset_invar vset_to_set vset_iterate_src adj left_vertices M
+    dist_init lcs.lc_invar lcs.lc_abstract lcs.lc_current lcs.lc_has lcs.lc_iterated
+    lcs.lc_remaining lcs.lc_move K seen_invar seen_abstract seen_empty seen_insert seen_delete
+    seen_isin U "layered_init M" front_iterate_search
+  by (rule phase_thms[OF M_invar])
+
+sublocale bi: Hopcroft_Karp_BFS_imp where mate_invar = aug.invar_matching
+    and mate_matching = aug.\<M> and nbs_invar = adj_invar and nbs_abstract = adj_abstract
+    and nbs_K = adj_K and nbs_fold = adj_fold and M = M
+    and adj_assn = "\<lambda>a Bi. base_imp.idx_any Bi * \<up>(a = adj)"
+proof(unfold_locales, goal_cases)
+  case (1 C i acc_assn fi f Ci acc acci)
   show ?case
-    by (intro IDFS.IDFS_witness.intro IDFS.IDFS_witness_axioms.intro CGraph.Pair_Graph_Specs_axioms
-              c_set_ops.Set2_axioms copies_graph_layered')
+  proof(cases "C = adj")
+    case True
+    show ?thesis
+      unfolding base_imp.idx_any_def True
+      by (sep_auto heap: base_fold_rule[where acc_assn = acc_assn and fi = fi and f = f and l = i,
+                                        OF _ 1(2) 1(3)[unfolded True]])
+  qed sep_auto
+qed (simp_all add: mate_get_rule axiom_props(2) dinf_bound vset_iterate_src_lst
+                   front_iterate_rs_lst front_iterate_dm_lst front_iterate_ls_lst)
+
+text \<open>The iterators over the layered graph of the phase, on the vertices of the graph.\<close>
+
+lemma mate_closed_LR:
+  assumes "v \<in> L \<union> R" "mate_get M v \<noteq> nil"
+  shows "mate_get M v \<in> L \<union> R"
+proof-
+  have "\<not> ph.bfs.free_vertex v"
+    using assms(2)
+    by (simp add: ph.bfs.free_vertex_def)
+  thus ?thesis
+    using assms(1) ph.bfs.mate_props(4,5)[of v]
+    by blast
+qed
+
+lemma nbs_closed_LR:
+  assumes "v \<in> L \<union> R" "vset_isin left_vertices v"
+  shows "base_abstract base_init v \<subseteq> L \<union> R"
+proof
+  fix r
+  assume "r \<in> base_abstract base_init v"
+  moreover have "v \<in> L"
+    using assms(2) is_left_iff
+    by simp
+  ultimately have "{v, r} \<in> G"
+    using axiom_props(9)
+    by blast
+  thus "r \<in> L \<union> R"
+    using bipartite_edgeD(1)[OF _ axiom_props(1)] \<open>v \<in> L\<close>
+    by blast
+qed
+
+text \<open>The distances of the phase are alternating distances or \<open>\<infinity>\<close> (by the correctness of the
+  search), and every finite alternating distance is smaller than the number of vertices, hence
+  its successor is not the sentinel. The iterators rely on this to test admissibility without
+  comparing the distance of the neighbour with the sentinel.\<close>
+
+lemma phase_dists_bound:
+  assumes "v \<in> L \<union> R" "dist_lookup ph.phase_dists v = enat k"
+  shows "Suc k \<noteq> dinf"
+proof-
+  have "ph.bfs.alt_dist v = enat k"
+    using ph.bfs.Hopcroft_Karp_BFS_correct assms
+    by (auto simp: ph.bfs.result_correct_def ph.bfs.dists_exact_def ph.phase_dists_def
+                   ph.phase_bfs_state_run ph.bfs.Hopcroft_Karp_BFS_run_def
+             split: option.splits if_splits)
+  hence "k < card (L \<union> R)"
+    by (rule bi.alt_dist_less_card)
+  thus ?thesis
+    using dinf_bound
+    by simp
+qed
+
+sublocale ci: Layered_Cursors_imp where V = "L \<union> R" and dm = ph.phase_dists and M = M
+proof(unfold_locales, goal_cases)
+  case (1 v Mi)
+  thus ?case
+    using mate_get_rule axiom_props(12)
+    by blast
 next
-  case 2
-  show ?case
-  proof(intro fixed_univ_set_basic_imp.intro fixed_univ_set_basic_imp_axioms.intro
-              set_fixed_univ_set)
-  qed (rule cset.fixed_univ_set_insert_rule cset.fixed_univ_set_delete_rule
-            cset.fixed_univ_set_isin_rule;
-       use copies_graph_univ in blast)+
+  case (2 C Bi)
+  thus ?case
+    by (rule base_reset_rule)
 next
   case 3
-  then show ?case
-    by (intro sel_unseen_rule) (use copies_graph_univ in auto)
+  show ?case
+    by (rule axiom_props(8))
 next
   case (4 v)
-  then show ?case
-    using level_zero_rule[of v "d_dists dist_final" Di] level_eq[OF 4] copies_graph_univ
-    by auto
+  thus ?case
+    using axiom_props(10)
+    by blast
 next
   case 5
-  then show ?case
-    by (intro seen_init_rule) (use copies_graph_univ in blast)+
-qed (rule subset_refl copies_graph_finite copies_graph_card)+
-
-subsection \<open>The imperative disjoint-paths search of the phase\<close>
-
-text \<open>The search step is the imperative incremental DFS. Its resources are the graph of copies
-  and the set of its vertices, the distances (for the target test), the seen set and the stack,
-  which holds the found path.\<close>
-
-context
-  fixes Gi :: 'gi and CVi :: 'si and SNi :: 'si and Si :: 'stki
-begin
-
-definition "step_assn res =
-  cgraph_assn (copies_graph vs edges m) Gi *
-  set_assn (dVs (CGraph.digraph_abs (copies_graph vs edges m))) CVi *
-  imp_dist_assn (d_dists dist_final) Di *
-  idfs_imp.seen_assn SNi * idfs_imp.path_assn res Si *
-  \<up>(case res of None \<Rightarrow> True | Some p \<Rightarrow> set p \<subseteq> dVs (CGraph.digraph_abs (copies_graph vs edges m)))"
-
-interpretation dps_imp: Disjoint_Paths_Search_Imperative
-  where empty = c_empty and delete = c_delete and lookup = c_lookup and insert = c_insert
-    and isin = c_isin and t_set = c_t_set and sel = c_sel and update = c_update
-    and adjmap_inv = c_adjmap_inv and vset_empty = c_vset_empty and vset_delete = c_vset_delete
-    and vset_inv = c_vset_inv and union = c_union and inter = c_inter and diff = c_diff
-    and G = "copies_graph vs edges m" and target = "\<lambda>w. level vs edges m w = 0"
-    and blocked = "blocked vs edges m" and initial_roots = "copy_roots vs edges m"
-    and search_step = "\<lambda>avoid r vis. IDFS_impl_c (copies_graph vs edges m)
-                                       (\<lambda>w. level vs edges m w = 0) avoid [r] vis"
-    and search_step_imp = "\<lambda>Ai r Vi. idfs.IDFS_imp Di Gi Ai r Vi SNi Si"
-    and commit_path_imp = "commit_path_imp CVi Si" and stack_abstract = stack_abstract
-    and step_assn = step_assn and avoided_assn = "\<lambda>A Ai. set_assn (c_t_set A) Ai"
-    and explored_assn = "\<lambda>V Vi. set_assn (c_t_set V) Vi" and paths_assn = paths_assn
-proof(intro Disjoint_Paths_Search_Imperative.intro Disjoint_Paths_Search_Imperative_axioms.intro
-            stk.bounded_stack_imp_axioms, goal_cases)
-  case 1
   show ?case
-    using phase_search.Disjoint_Paths_Search_axioms copies_graph_layered' copy_roots_in_graph'
-          blocked_copies_props'(1,2)
-    by (auto intro!: Disjoint_Paths_Search_thms.intro Disjoint_Paths_Search_thms_axioms.intro
-             simp: phase_search.Disjoint_Paths_Search_axiom_def)
+    by (rule ph.phase_dists_invar)
 next
-  case (2 A Ai r V Vi)
-  have eq: "IDFS_impl_c (copies_graph vs edges m) = idfs_imp.IDFS_impl"
-    by (rule IDFS_impl_c_eq[OF copies_graph_layered'])
-  have path: "case fst (IDFS_impl_c (copies_graph vs edges m) (\<lambda>w. level vs edges m w = 0) A [r] V)
-                of None \<Rightarrow> True | Some p \<Rightarrow> set p \<subseteq> dVs (CGraph.digraph_abs (copies_graph vs edges m))"
-  proof(cases "IDFS_impl_c (copies_graph vs edges m) (\<lambda>w. level vs edges m w = 0) A [r] V")
-    case (Pair res vis')
-    show ?thesis
-    proof(cases res)
-      case (Some p)
-      hence "Vwalk.vwalk (CGraph.digraph_abs (copies_graph vs edges m)) (rev p)"
-        using search_step(7)[OF copies_graph_layered' 2, of _ p vis'] Pair
-        by blast
-      thus ?thesis
-        using Pair Some vwalk_then_in_dVs[of _ "rev p"]
-        by auto
-    qed (simp add: Pair)
-  qed
+  case 6
   show ?case
-    using 2 path
-    unfolding step_assn_def eq
-    by (sep_auto heap: idfs_imp.IDFS_imp_rule)
+    by (rule axiom_props(16))
 next
-  case (3 A Ai p ps Psi)
-  have "c_t_set (c_union A (blocked vs edges m p)) =
-          c_t_set A \<union> {w \<in> dVs (CGraph.digraph_abs (copies_graph vs edges m)). vtx w \<in> vtx ` set p}"
-    using c_set_ops.set_union[OF 3(1) blocked_copies_props'(1)]
-    by (simp add: blocked_set)
-  then show ?case
-    using 3 copies_graph_univ
-    unfolding step_assn_def idfs_imp.path_assn_def idfs_imp.stk_assn_def
-    by (sep_auto heap: commit_path_rule[of "dVs (CGraph.digraph_abs (copies_graph vs edges m))"])
+  case 7
+  show ?case
+    by (rule axiom_props(13))
+next
+  case 8
+  show ?case
+    by (rule left_univ)
+next
+  case (9 v)
+  thus ?case
+    by (rule mate_closed_LR)
+next
+  case (10 v)
+  thus ?case
+    by (rule nbs_closed_LR)
+next
+  case 11
+  show ?case
+    by (rule axiom_props(3))
+next
+  case 12
+  show ?case
+    using axiom_props(4)
+    by simp
+next
+  case 13
+  show ?case
+    using finite_left axiom_props(4)
+    by simp
+next
+  case (14 v k)
+  thus ?case
+    by (rule phase_dists_bound)
 qed
 
-lemma \<^marker>\<open>provenance ai_human\<close> dps_run_rule:
-  "<cgraph_assn (copies_graph vs edges m) Gi * set_assn (dVs (set (copies_edge_list vs edges m))) CVi *
-    imp_dist_assn (d_dists dist_final) Di * set_assn {} SNi * stack_assn stack_empty Si *
-    (\<exists>\<^sub>AR. stack_assn R Ri * \<up>(stack_invar R \<and> stack_abstract R = copy_roots vs edges m)) *
-    set_assn {} Ai * set_assn {} Xi * paths_assn [] Psi>
-     dps.Disjoint_Paths_Search_run_imp Di Gi SNi Si CVi Ri Ai Xi Psi
-   <\<lambda>si. \<exists>\<^sub>Aps. paths_assn ps (i_paths si) * \<up>(map (map vtx) ps = hopcroft_karp_phase edges vs m)>"
+text \<open>The context and the iterators as seen by the depth-first search.\<close>
+
+definition "dfs_ctx Ci = (case Ci of (Mi, Di, Li, Bi, Doi) \<Rightarrow> ci.ctx_assn Mi Di Li)"
+
+definition "dfs_nbs_assn C Ci = ci.lc_assn C Ci * \<up>(ci.lc_for C)"
+
+lemma dinf_pos: "dinf \<noteq> 0"
+  using dinf_bound
+  by auto
+
+lemma dfs_target_rule:
+  assumes "v \<in> L \<union> R"
+  shows "<dfs_ctx Ci> code.lcc.lc_target_imp Ci v <\<lambda>r. dfs_ctx Ci * \<up>(r = ph.dfs.target v)>"
 proof-
-  have pre:
-    "cgraph_assn (copies_graph vs edges m) Gi * set_assn (dVs (set (copies_edge_list vs edges m))) CVi *
-     imp_dist_assn (d_dists dist_final) Di * set_assn {} SNi * stack_assn stack_empty Si *
-     (\<exists>\<^sub>AR. stack_assn R Ri * \<up>(stack_invar R \<and> stack_abstract R = copy_roots vs edges m)) *
-     set_assn {} Ai * set_assn {} Xi * paths_assn [] Psi \<Longrightarrow>\<^sub>A
-     step_assn None * dps_imp.roots_assn (copy_roots vs edges m) Ri *
-     set_assn (c_t_set c_vset_empty) Ai * set_assn (c_t_set c_vset_empty) Xi * paths_assn [] Psi"
-    unfolding step_assn_def idfs_imp.seen_assn_def idfs_imp.path_assn_def idfs_imp.stk_assn_def
-              dps_imp.roots_assn_def
-    by (sep_auto simp: stk.stack_empty CGraph.vset.set.set_empty)
-  have H: "hopcroft_karp_phase edges vs m =
-             map (map vtx) (paths (phase_search.Disjoint_Paths_Search_run_impl (blocked vs edges m)
-                                     (copy_roots vs edges m) (copies_graph vs edges m)
-                                     (\<lambda>w. level vs edges m w = 0)))"
-    using m_free
-    by (simp add: hopcroft_karp_phase_def Let_def)
+  obtain Mi Di Li Bi Doi where Ci: "Ci = (Mi, Di, Li, Bi, Doi)"
+    by (cases Ci) auto
   show ?thesis
-    by (rule ht_cons_pre[OF pre])
-       (sep_auto heap: dps_imp.Disjoint_Paths_Search_run_imp_rule simp: dps_imp.state_assn_def H)
+    using ci.lc_target_imp_rule[OF assms dinf_pos, of Mi Di Li Bi Doi]
+    by (simp add: Ci dfs_ctx_def ph.lay.target_of_def ph.lay.free_vertex_def)
 qed
 
-end
-
-end
-
-subsection \<open>The imperative phase\<close>
-
-lemma capacity_vs: "length vs \<le> cap"
-  using capacity by simp
-
-lemma \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_phase_imp_rule_free:
-  "<edges_assn edges Ei * verts_assn vs Vi * mate_assn m Mi>
-     hopcroft_karp_phase_imp Ei Vi Mi
-   <\<lambda>Psi. edges_assn edges Ei * verts_assn vs Vi * mate_assn m Mi *
-          (\<exists>\<^sub>Aps. paths_assn ps Psi * \<up>(map (map vtx) ps = hopcroft_karp_phase edges vs m))>"
-  unfolding hopcroft_karp_phase_imp_def
-  using m_free input_in_univ(1,2) dist_final_props(1-5) capacity_vs
-  by (sep_auto heap: free_sources_rule alt_graphs_rule vis_empty_rule dist_init_rule bfs_run_rule
-                     copies_graph_rule phase_roots_rule set_empty_rule stk.stack_empty_rule
-                     paths_empty_rule dps_run_rule
-               simp: copies_edges_dist_eq[symmetric] copy_roots_eq[symmetric])
-
-end
-
-text \<open>The imperative phase computes the paths of the functional phase.\<close>
-
-theorem \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_phase_imp_rule:
-  assumes "mate_invar (hk_input.ugraph_abs Gin) m"
-  shows "<edges_assn edges Ei * verts_assn vs Vi * mate_assn m Mi>
-           hopcroft_karp_phase_imp Ei Vi Mi
-         <\<lambda>Psi. edges_assn edges Ei * verts_assn vs Vi * mate_assn m Mi *
-                (\<exists>\<^sub>Aps. paths_assn ps Psi * \<up>(map (map vtx) ps = hopcroft_karp_phase edges vs m))>"
-proof(cases "free_vertices vs m = []")
-  case True
-  thus ?thesis
-    unfolding hopcroft_karp_phase_imp_def
-    using input_univ input_props(5)[OF input edges]
-    by (sep_auto heap: free_sources_rule paths_empty_rule simp: hopcroft_karp_phase_no_free)
-next
-  case False
-  thus ?thesis
-    by (rule hopcroft_karp_phase_imp_rule_free[OF assms])
+lemma dfs_has_rule:
+  assumes "lcs.lc_invar C" "v \<in> L \<union> R"
+  shows "<dfs_ctx Ci * dfs_nbs_assn C Ci> code.lcc.lc_has_imp Ci v
+         <\<lambda>r. dfs_ctx Ci * dfs_nbs_assn C Ci * \<up>(r = lcs.lc_has C v)>"
+proof-
+  obtain Mi Di Li Bi Doi where Ci: "Ci = (Mi, Di, Li, Bi, Doi)"
+    by (cases Ci) auto
+  show ?thesis
+    unfolding Ci dfs_ctx_def dfs_nbs_assn_def
+    by (sep_auto heap: ci.lc_has_imp_rule[OF assms(1) _ assms(2)])
 qed
 
-end
+lemma dfs_current_rule:
+  assumes "lcs.lc_invar C" "v \<in> L \<union> R" "lcs.lc_remaining C v \<noteq> {}"
+  shows "<dfs_ctx Ci * dfs_nbs_assn C Ci> code.lcc.lc_current_imp Ci v
+         <\<lambda>r. dfs_ctx Ci * dfs_nbs_assn C Ci * \<up>(r = lcs.lc_current C v)>"
+proof-
+  obtain Mi Di Li Bi Doi where Ci: "Ci = (Mi, Di, Li, Bi, Doi)"
+    by (cases Ci) auto
+  show ?thesis
+    unfolding Ci dfs_ctx_def dfs_nbs_assn_def
+    by (sep_auto heap: ci.lc_current_imp_rule[OF assms(1) _ assms(2,3)])
+qed
+
+lemma dfs_move_rule:
+  assumes "lcs.lc_invar C" "v \<in> L \<union> R" "lcs.lc_remaining C v \<noteq> {}"
+  shows "<dfs_ctx Ci * dfs_nbs_assn C Ci> code.lcc.lc_move_imp Ci v
+         <\<lambda>_. dfs_ctx Ci * dfs_nbs_assn (lcs.lc_move C v) Ci>"
+proof-
+  obtain Mi Di Li Bi Doi where Ci: "Ci = (Mi, Di, Li, Bi, Doi)"
+    by (cases Ci) auto
+  show ?thesis
+    unfolding Ci dfs_ctx_def dfs_nbs_assn_def
+    by (sep_auto heap: ci.lc_move_imp_rule[OF assms(1) _ assms(2,3)]
+                 simp: ci.lc_for_move[OF assms(1) _ assms(2,3)])
+qed
+
+text \<open>The depth-first search on these iterators.\<close>
+
+sublocale di: Hopcroft_Karp_DFS_imp where mate_invar = aug.invar_matching
+    and mate_matching = aug.\<M> and M = M and dists = ph.phase_dists
+    and nbs_invar = lcs.lc_invar and nbs_abstract = lcs.lc_abstract
+    and nbs_current = lcs.lc_current and nbs_has = lcs.lc_has and nbs_iterated = lcs.lc_iterated
+    and nbs_remaining = lcs.lc_remaining and nbs_move = lcs.lc_move
+    and target_imp = code.lcc.lc_target_imp and nbs_has_imp = code.lcc.lc_has_imp
+    and nbs_current_imp = code.lcc.lc_current_imp and nbs_move_imp = code.lcc.lc_move_imp
+    and ctx_assn = dfs_ctx and nbs_assn = dfs_nbs_assn
+  by unfold_locales
+     (fact ph.dfs.Hopcroft_Karp_DFS_axiom cap dfs_target_rule dfs_has_rule dfs_current_rule
+           dfs_move_rule)+
+
+subsection \<open>The searches\<close>
+
+text \<open>The paths found by the searches are pairwise disjoint and in the vertices of the graph.
+  Every path goes from a root to a target, which are distinct as the root has distance zero and the
+  target has not. Hence every path has at least two vertices, and the paths with their separators
+  fit into a store of one and a half times the number of vertices.\<close>
+
+lemma successively_set:
+  "\<lbrakk>p \<noteq> []; successively (\<lambda>u v. (u, v) \<in> E) p\<rbrakk> \<Longrightarrow> set p \<subseteq> insert (hd p) (dVs E)"
+  by (induction p rule: induct_list012) auto
+
+lemma two_length_le_sum_length:
+  "\<forall>p\<in>set ps. 2 \<le> length p \<Longrightarrow> 2 * length ps \<le> sum_list (map length ps)"
+  by (induction ps) auto
+
+lemma phase_paths_props:
+  assumes "ph.invar_phase_search ds (seen, cursors, paths)"
+    and level: "free_level ph.phase_bfs_state = Some k"
+  shows "\<And>p. p \<in> set paths \<Longrightarrow> set p \<subseteq> L \<union> R"
+    "sum_list (map length paths) + length paths \<le> card (L \<union> R) + card (L \<union> R) div 2"
+proof-
+  have inv: "\<forall>p\<in>set paths. p \<noteq> [] \<and> hd p \<in> ph.bfs.bfs_sources \<and>
+               ph.dfs.target (last p) \<and> distinct p \<and>
+               successively (\<lambda>u v. (u, v) \<in> ph.dfs.layered_graph) p"
+    "sorted_wrt (\<lambda>p q. set p \<inter> set q = {}) paths"
+    using assms
+    by (auto simp: ph.invar_phase_search_def)
+  show sub: "set p \<subseteq> L \<union> R" if "p \<in> set paths" for p
+    using inv(1) that successively_set[of p ph.dfs.layered_graph] ph.dfs.layered_graph_vertices
+          ph.bfs.bfs_sources_left
+    by blast
+  have fin: "finite (L \<union> R)"
+    using finite_left axiom_props(2)
+    by simp
+  have "sum_list (map length paths) \<le> card (L \<union> R)"
+    using inv sub fin
+    by (intro sum_length_disjoint) auto
+  moreover have "2 * length paths \<le> sum_list (map length paths)"
+  proof(intro two_length_le_sum_length ballI)
+    fix p
+    assume "p \<in> set paths"
+    hence "length p = Suc k"
+      using inv(1) ph.layered_path_augmenting(2)[OF level]
+      by simp
+    thus "2 \<le> length p"
+      using ph.level_positive[OF level]
+      by simp
+  qed
+  ultimately show
+    "sum_list (map length paths) + length paths \<le> card (L \<union> R) + card (L \<union> R) div 2"
+    by linarith
+qed
+
+text \<open>The data of the searches: the seen set, the iterators, the empty stack and the store, which
+  is filled down to the position given by the paths found so far.\<close>
+
+definition "step_assn acc Ci Si Ki Pa N pe = (case acc of (seen, cursors, paths) \<Rightarrow>
+   seen_assn seen Si * dfs_nbs_assn cursors Ci * stk.stack_list_assn [] Ki *
+   store_assn N paths Pa pe * \<up>(pe = N - (sum_list (map length paths) + length paths)))"
+
+lemma search_step_imp_rule:
+  assumes "ph.invar_phase_search ws (seen, cursors, paths)" "r \<in> ph.bfs.bfs_sources"
+    "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
+    and level: "free_level ph.phase_bfs_state = Some k"
+  defines "acc' \<equiv> ph.search_step ph.dfs.Hopcroft_Karp_DFS_run (seen, cursors, paths) r"
+  shows "<dfs_ctx Ci * step_assn (seen, cursors, paths) Ci Si Ki Pa N pe>
+         code.search_step_imp Ci Si Ki Pa r pe
+         <\<lambda>pe'. dfs_ctx Ci * step_assn acc' Ci Si Ki Pa N pe'>"
+proof-
+  have inv: "ph.dfs.invar_search seen cursors"
+    using assms(1)
+    by (simp add: ph.invar_phase_search_def)
+  hence seen: "seen_invar seen"
+    by (simp add: ph.dfs.invar_search_def)
+  have r: "r \<in> L \<union> R" "r \<in> U"
+    using assms(2) ph.bfs.bfs_sources_left axiom_props(15)
+    by blast+
+  note next_inv = ph.search_step_invar[OF assms(1,2), folded acc'_def]
+  show ?thesis
+  proof(cases "r \<in> seen_abstract seen")
+    case True
+    hence "acc' = (seen, cursors, paths)"
+      using seen
+      by (simp add: acc'_def ph.search_step_def)
+    thus ?thesis
+      unfolding code.search_step_imp_def step_assn_def
+      using True seen r(2)
+      by sep_auto
+  next
+    case False
+    define st where "st = ph.dfs.Hopcroft_Karp_DFS (ph.dfs.initial_state r seen cursors)"
+    have acc': "acc' = (it_seen st, it_cursors st,
+                        if it_stack st = [] then paths else rev (it_stack st) # paths)"
+      using False seen
+      by (simp add: acc'_def ph.search_step_def ph.dfs.Hopcroft_Karp_DFS_run_def st_def Let_def)
+    note dfs = di.dfs_imp_rule[OF inv r(1) False, of Ci Si Ki, folded st_def]
+    show ?thesis
+    proof(cases "it_stack st = []")
+      case True
+      thus ?thesis
+        unfolding code.search_step_imp_def step_assn_def acc'
+        using False seen r(2)
+        by (sep_auto heap: dfs simp: di.dfs_state_assn_def)
+    next
+      case ne: False
+      have "sum_list (map length (rev (it_stack st) # paths)) + length (rev (it_stack st) # paths)
+              \<le> card (L \<union> R) + card (L \<union> R) div 2"
+        using phase_paths_props(2)[of "ws @ [r]" "it_seen st" "it_cursors st"
+                                      "rev (it_stack st) # paths", OF _ level] next_inv ne
+        by (simp add: acc')
+      hence capa: "length (it_stack st) + 1 \<le> N - (sum_list (map length paths) + length paths)"
+        using assms(3)
+        by simp
+      show ?thesis
+        unfolding code.search_step_imp_def step_assn_def acc'
+        using False seen r(2) ne
+        by (sep_auto heap: dfs store_path_imp_rule[OF capa] simp: di.dfs_state_assn_def)
+    qed
+  qed
+qed
+
+text \<open>The searches from all roots, i.e.\ the sources of the breadth-first search, starting with
+  an empty seen set, the iterators of the phase and no paths.\<close>
+
+definition "search_init = (seen_empty, layered_init M ph.phase_dists, [])"
+
+lemma roots_fold_rule:
+  assumes "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
+    and level: "free_level ph.phase_bfs_state = Some k"
+  shows "<front_assn ph.bfs.bfs_sources_set Fn *
+          (dfs_ctx Ci * step_assn search_init Ci Si Ki Pa N N)>
+         code.bfs.front_fold_imp Fn (code.search_step_imp Ci Si Ki Pa) N
+         <\<lambda>pe. front_assn ph.bfs.bfs_sources_set Fn *
+               (dfs_ctx Ci *
+                step_assn (ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run) Ci Si Ki Pa N pe)>"
+proof-
+  define g where "g = ph.search_step ph.dfs.Hopcroft_Karp_DFS_run"
+  have step: "<dfs_ctx Ci * step_assn (foldl g search_init ws) Ci Si Ki Pa N c>
+                code.search_step_imp Ci Si Ki Pa r c
+              <\<lambda>c'. dfs_ctx Ci * step_assn (foldl g search_init (ws @ [r])) Ci Si Ki Pa N c'>"
+    if "front_lst ph.bfs.bfs_sources_set = ws @ r # rs" for ws r rs c
+  proof-
+    have "set ws \<subseteq> ph.bfs.bfs_sources" "r \<in> ph.bfs.bfs_sources"
+      using that ph.bfs.bfs_sources_set front.front_lst_set[of ph.bfs.bfs_sources_set]
+      by auto
+    hence inv: "ph.invar_phase_search ws (foldl g search_init ws)"
+      using ph.phase_search_invar[OF ph.phase_search_invar_init, of ws]
+      by (simp add: g_def search_init_def)
+    obtain seen cursors paths where acc: "foldl g search_init ws = (seen, cursors, paths)"
+      by (cases "foldl g search_init ws") auto
+    show ?thesis
+      using search_step_imp_rule[OF inv[unfolded acc] \<open>r \<in> ph.bfs.bfs_sources\<close> assms(1) level,
+                                 of Ci Si Ki Pa c, folded g_def]
+      by (simp add: acc)
+  qed
+  show ?thesis
+    using front.front_fold_imp_rule[where F = ph.bfs.bfs_sources_set
+            and A = "\<lambda>acc c. dfs_ctx Ci * step_assn acc Ci Si Ki Pa N c" and g = g
+            and b = search_init
+            and f = "code.search_step_imp Ci Si Ki Pa" and Fi = Fn and c = N,
+            OF ph.bfs.bfs_sources_set(1) step]
+    by (simp add: g_def ph.phase_search_def search_init_def
+                  front_iterate_search_lst[OF ph.bfs.bfs_sources_set(1)])
+qed
+
+subsection \<open>The phase\<close>
+
+lemma layered_init_lc:
+  "layered_init M ph.phase_dists = lcs.lc_init ci.lc_base_init M ph.phase_dists"
+  by (simp add: layered_init_def ci.lc_base_init_def vset_iterate_cur_lst)
+
+lemma phase_dists_run: "dists ph.bfs.Hopcroft_Karp_BFS_run = ph.phase_dists"
+  by (simp add: ph.phase_dists_def ph.phase_bfs_state_run)
+
+lemma free_level_run: "free_level ph.bfs.Hopcroft_Karp_BFS_run = free_level ph.phase_bfs_state"
+  by (simp add: ph.phase_bfs_state_run)
+
+lemma hk_phase_run:
+  "hk_phase M = (case free_level ph.phase_bfs_state of
+                   None \<Rightarrow> [] | Some k \<Rightarrow> snd (snd (ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run)))"
+  by (simp only: hk_phase_def ph.Hopcroft_Karp_Phase_run_impl_def ph.phase_search_impl)
+
+text \<open>After the searches, the seen set and the iterators satisfy their invariants.\<close>
+
+lemma phase_search_final_invars:
+  assumes "ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run = (seen, cursors, paths)"
+  shows "seen_invar seen" "base_invar (lc_base cursors)" "done_invar (lc_done cursors)"
+proof-
+  obtain rs where "ph.invar_phase_search rs (ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run)"
+    by (rule ph.phase_search_final)
+  hence "seen_invar seen" "lcs.lc_invar cursors"
+    using assms
+    by (simp_all add: ph.invar_phase_search_def ph.dfs.invar_search_def)
+  thus "seen_invar seen" "base_invar (lc_base cursors)" "done_invar (lc_done cursors)"
+    using lcs.lc_invarD
+    by blast+
+qed
+
+lemma store_empty: "length xs = N \<Longrightarrow> Pa \<mapsto>\<^sub>a xs \<Longrightarrow>\<^sub>A store_assn N [] Pa N"
+  unfolding code.store_assn_def
+  by (sep_auto intro: ent_ex_postI[where x = xs])
+
+theorem phase_imp_rule:
+  assumes "length xs = N" "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
+  shows "<mate_assn M Mi * dist_any Di * vset_assn left_vertices Li *
+          front_any Fc * front_any Fn * seen_any Si * stk.stack_list_assn [] Ki * base_any Bi *
+          done_any Doi * Pa \<mapsto>\<^sub>a xs>
+         code.phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa
+         <\<lambda>pe. mate_assn M Mi * dist_any Di * vset_assn left_vertices Li *
+               front_any Fc * front_any Fn * seen_any Si * stk.stack_list_assn [] Ki *
+               base_any Bi * done_any Doi * store_assn N (hk_phase M) Pa pe>"
+proof-
+  note bfs = bi.bfs_imp_rule[of Li Bi Mi Di Fc Fn,
+                             unfolded phase_dists_run free_level_run front.front_any_def
+                               base_imp.idx_any_def,
+                             simplified simp_thms pure_true mult_1_right]
+  show ?thesis
+  proof(cases "free_level ph.phase_bfs_state")
+    case None
+    hence nil: "hk_phase M = []"
+      by (simp add: hk_phase_run)
+    show ?thesis
+      unfolding code.phase_imp_def nil dist.fixed_univ_map_any_def front.front_any_def
+        base_imp.idx_any_def
+      using None assms(1) ph.phase_dists_invar
+      by (sep_auto heap: dist_clear.fixed_univ_map_clear_rule bfs simp: code.store_assn_def)
+  next
+    case (Some k)
+    obtain seen' cursors' paths' where fin:
+      "ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run = (seen', cursors', paths')"
+      by (cases "ph.phase_search ph.dfs.Hopcroft_Karp_DFS_run") auto
+    have hk: "hk_phase M = paths'"
+      using Some
+      by (simp add: hk_phase_run fin)
+    note invs = phase_search_final_invars[OF fin]
+    have init: "ci.lc_for (lcs.lc_init ci.lc_base_init M ph.phase_dists)"
+      by (rule ci.lc_init_props_imp(2))
+    have fold: "<front_assn ph.bfs.bfs_sources_set Fn * mate_assn M Mi *
+                 dist_assn ph.phase_dists Di * vset_assn left_vertices Li *
+                 seen_assn seen_empty Si * ci.lc_assn (lcs.lc_init ci.lc_base_init M ph.phase_dists)
+                   (Mi, Di, Li, Bi, Doi) * stk.stack_list_assn [] Ki * Pa \<mapsto>\<^sub>a xs>
+                code.bfs.front_fold_imp Fn (code.search_step_imp (Mi, Di, Li, Bi, Doi) Si Ki Pa)
+                  (length xs)
+                <\<lambda>pe. front_assn ph.bfs.bfs_sources_set Fn * mate_assn M Mi *
+                      dist_assn ph.phase_dists Di * vset_assn left_vertices Li *
+                      seen_assn seen' Si * base_assn (lc_base cursors') Bi *
+                      done_assn (lc_done cursors') Doi * stk.stack_list_assn [] Ki *
+                      store_assn N paths' Pa pe>"
+      using roots_fold_rule[OF assms(2) Some, of Fn "(Mi, Di, Li, Bi, Doi)" Si Ki Pa]
+      unfolding fin search_init_def step_assn_def dfs_ctx_def dfs_nbs_assn_def layered_init_lc assms(1)
+      by (rule ht_cons[rotated 2])
+         (sep_auto simp: code.store_assn_def init assms(1) ci.ctx_assn_def ci.lc_assn_def)+
+    show ?thesis
+      unfolding code.phase_imp_def hk dist.fixed_univ_map_any_def front.front_any_def
+        seen_imp.fixed_univ_set_any_def base_imp.idx_any_def done_imp.fixed_univ_set_any_def
+      using Some assms(1) ph.phase_dists_invar invs
+      apply(sep_auto heap: dist_clear.fixed_univ_map_clear_rule bfs)
+      apply(sep_auto heap: ci.lc_init_imp_rule[unfolded ci.ctx_assn_def]
+                     simp: ci.ctx_assn_def)
+      apply(sep_auto heap: bi.sources_imp_rule)
+      by (sep_auto heap: fold)
+  qed
+qed
 
 end
 

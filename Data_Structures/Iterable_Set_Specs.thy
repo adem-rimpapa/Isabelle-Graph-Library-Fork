@@ -249,4 +249,67 @@ locale indexed_iterable_set_reset_to =
     and idx_reset :: "'coll \<Rightarrow> 'i \<Rightarrow> 'coll"
     and K :: "'i set"
     and idx_reset_to :: "'coll \<Rightarrow> 'i \<Rightarrow> 'a \<Rightarrow> 'coll"
+
+provenance ai
+
+subsection \<open>Cursors that move independently\<close>
+
+text \<open>A layer on top of the cursor layer @{locale indexed_set_cursor}: moving the cursor of one
+      index leaves the current element at every other index unchanged.
+
+      The cursor layer says that a move at @{term i} leaves the iterated and the remaining
+      elements at every other index unchanged, but not the current element there, which is only
+      known to be one of the remaining elements. This suffices for an algorithm that reads the
+      current element of an index again whenever it uses it. An algorithm that caches a property
+      of the current element of an index, e.g.\ that it satisfies some test, across moves at
+      other indices needs the stronger guarantee of this layer.
+
+      Every implementation in which the cursors of the indices are separate positions, e.g.\
+      one position per index into an array of all elements in compressed sparse row form,
+      provides this layer: a move at @{term i} changes the position of @{term i} only.\<close>
+
+locale indexed_set_cursor_independent =
+  indexed_set_cursor where idx_invar = idx_invar and idx_abstract = idx_abstract and K = K
+    and idx_current = idx_current and idx_has = idx_has and idx_iterated = idx_iterated
+    and idx_remaining = idx_remaining and idx_move = idx_move
+  for idx_invar     :: "'coll \<Rightarrow> bool"
+    and idx_abstract  :: "'coll \<Rightarrow> 'i \<Rightarrow> 'a set"
+    and K             :: "'i set"
+    and idx_current   :: "'coll \<Rightarrow> 'i \<Rightarrow> 'a"
+    and idx_has       :: "'coll \<Rightarrow> 'i \<Rightarrow> bool"
+    and idx_iterated  :: "'coll \<Rightarrow> 'i \<Rightarrow> 'a set"
+    and idx_remaining :: "'coll \<Rightarrow> 'i \<Rightarrow> 'a set"
+    and idx_move      :: "'coll \<Rightarrow> 'i \<Rightarrow> 'coll" +
+  assumes idx_move_current_other:
+      "\<And>C i j. \<lbrakk>idx_invar C; i \<in> K; idx_remaining C i \<noteq> {}; j \<noteq> i\<rbrakk> \<Longrightarrow>
+          idx_current (idx_move C i) j = idx_current C j"
+
+subsection \<open>Restricting the invariant of a cursor collection\<close>
+
+text \<open>A cursor collection stays one if its invariant is strengthened by a condition @{term P} on
+      its parameters. This is useful when a collection is only a cursor collection under a
+      condition on its parameters, e.g.\ the well-formedness of the arrays of a compressed
+      sparse row representation, but an interpretation needs an unconditional instance.\<close>
+
+lemma indexed_set_cursor_restrict:
+  assumes "P \<Longrightarrow> indexed_set_cursor idx_invar idx_abstract K idx_current idx_has idx_iterated
+    idx_remaining idx_move"
+  shows "indexed_set_cursor (\<lambda>C. P \<and> idx_invar C) idx_abstract K idx_current idx_has idx_iterated
+    idx_remaining idx_move"
+proof(cases P)
+  case True
+  then interpret indexed_set_cursor idx_invar idx_abstract K idx_current idx_has idx_iterated
+    idx_remaining idx_move
+    by (rule assms)
+  show ?thesis
+    by unfold_locales
+       (simp_all add: idx_partition_disjoint idx_partition_union idx_has idx_current
+                      idx_move_invar idx_move_abstract idx_move_remaining idx_move_iterated
+                      idx_move_remaining_other idx_move_iterated_other)
+next
+  case False
+  show ?thesis
+    by unfold_locales (simp_all add: False)
+qed
+
 end
