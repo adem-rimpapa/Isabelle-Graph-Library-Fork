@@ -333,535 +333,58 @@ lemma local_indep_oracle_correct:
           "Card_Set2_RBT.subseteq (id S) input_G"  "e \<notin> t_set (id S)"
   and   G_good: "vset_inv input_G"
   shows "local_indep_oracle e S = indep' input_G (vset_insert e (id S))"
-  apply(insert assms)
-  unfolding indep'_def Kruskal_Functional.indep_graph_matroid_def
-    indep_graph_matroid_def
-proof(goal_cases)
-  case 1
-  note case_assms = this
-  have S_in_input_G: "t_set S \<subseteq> t_set input_G"
-    using Card_Set2_RBT.set_subseteq G_good case_assms(1,3) by auto
-  have first_eq:"Card_Set2_RBT.subseteq (vset_insert e S) input_G
-                 = (t_set (vset_insert e (id S)) \<subseteq> t_set input_G)" 
-    using G_good assms(1) dfs.Graph.vset.set.invar_insert Card_Set2_RBT.set_subseteq 
-    by(unfold id_def) blast
-  have second_eq:"(((lookup (local.Kruskal_E_to_G S) (snd e) \<noteq> None 
-                     \<and> lookup (Kruskal_E_to_G S) (fst e) \<noteq> None) \<longrightarrow>
-                 (return (dfs_impl (local.Kruskal_E_to_G S) (snd e) 
-                 (dfs_initial_state (fst e))) = NotReachable))) =
-                (\<nexists>u. Ex (decycle (set_of_pair ` (t_set (vset_insert e (id S)))) u))"
-    if additional_assm: "insert e (t_set  S) \<subseteq> t_set input_G"
+proof \<^marker>\<open>provenance ai\<close> -
+  let ?G = "Kruskal_E_to_G S"
+  let ?D = "dfs.Graph.digraph_abs ?G"
+  let ?X = "set_of_pair ` t_set S"
+  interpret input: graph_abs "set_of_pair ` t_set input_G"
+    by (fact graph_abs_input_G[OF G_good])
+  note indep = indep'_def Kruskal_Functional.indep_graph_matroid_def indep_graph_matroid_def
+  have sub: "t_set S \<subseteq> t_set input_G" and forest: "input.has_no_cycle ?X"
+    using assms(2)
+    by (auto simp: indep)
+  have inv: "Pair_Graph_U_RBT.pair_graph_u_invar ?G"
+    by (simp add: pair_graph_u_invar assms(1) sub)
+  have vertices: "lookup ?G x \<noteq> None \<longleftrightarrow> x \<in> dVs ?D" for x
+    unfolding same_dgraphabs Pair_Graph_U_RBT.vertices_equiv_dVs[symmetric]
+      Pair_Graph_U_RBT.vertices_def2[OF inv] G.neighbourhood_def
+    using Kruskal_Graphs_Matroids_proofs.edges_invar_imp_graph_invar(2)[OF assms(1) G_arefl] sub
+    by (cases "lookup ?G x") (auto simp: Kruskal_E_to_G_def edges_to_graph_def dest: S_C.choose)
+  have "dfs.DFS_axioms TYPE(_) ?G (fst e)" if "fst e \<in> dVs ?D"
+    using inv that
+    unfolding dfs.DFS_axioms_def Pair_Graph_U_RBT.pair_graph_u_invar_def
+    by (simp add: adj_inv_def)
+  note dfs = DFS_thms.intro[OF dfs.DFS_axioms DFS_thms_axioms.intro[OF this]]
+  have walks: "walk_betw ?X u p v \<longleftrightarrow> vwalk_bet ?D u p v" for u p v
+    using graph_abs.walk_betw_iff_vwalk_bet[OF Pair_Graph_U_RBT.graph_abs_ugraph[OF inv]]
+    unfolding Pair_Graph_U_RBT.ugraph_abs_digraph_abs[OF inv] same_dgraphabs
+    by (simp add: Kruskal_E_to_G_def edges_to_graph_def
+                  Kruskal_Graphs_Matroids_proofs.dbltn_set_and_ugraph_abs[OF assms(1)])
+  have "input.has_no_cycle (insert {fst e, snd e} ?X) = (\<nexists>p. walk_betw ?X (fst e) p (snd e))"
+    if "e \<in> t_set input_G"
   proof-
-    have digraph_abs_is:"G.digraph_abs (Kruskal_E_to_G S) =
-      t_set S \<union> prod.swap ` t_set S"
-      using Kruskal_Graphs_Matroids_proofs.digraph_abs_of_edges_of_to_graph_general[OF assms(1)]
-      by(auto simp add:  Kruskal_E_to_G_def edges_to_graph_def prod.swap_def)     
-    have ugraph_abs_is: "Pair_Graph_U_RBT.ugraph_abs (Kruskal_E_to_G S) = set_of_pair ` (t_set  S)"
-      by(auto intro!: Kruskal_Graphs_Matroids_proofs.dbltn_set_and_ugraph_abs[symmetric]
-          simp add: assms(1) Kruskal_E_to_G_def edges_to_graph_def )
-    have pair_graph_u_invar:"Pair_Graph_U_RBT.pair_graph_u_invar (edges_to_graph  fst snd S)" 
-      using local.Kruskal_E_to_G_def pair_graph_u_invar[OF  assms(1) S_in_input_G] by simp
-    have double_ex_I: "rest x y \<Longrightarrow> \<exists>v1 v2.
-       {x, y} = {v1, v2} \<and> rest v1 v2" for x y rest by auto
-    have lookup_in_dVs:"lookup (local.Kruskal_E_to_G S) x = Some y\<Longrightarrow> 
-          x \<in> dVs (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S))" for x y
-      using Kruskal_Graphs_Matroids_proofs.edges_invar_imp_graph_invar(2)[OF assms(1)]
-        S_C.choose  G_arefl S_in_input_G
-      by(unfold  dfs.Graph.digraph_abs_def DFS_Example.neighbourhood_def)
-        (force simp add: Kruskal_E_to_G_def edges_to_graph_def
-          neighbourhood_def[symmetric] dfs.Graph.neighbourhood_def dVs_def
-          intro!: exI[of _ "{x, sel y}"]  double_ex_I)
-    have "lookup (local.Kruskal_E_to_G S) (fst e) = Some y \<Longrightarrow>
-         DFS.DFS_axioms isin t_set adj_inv vset_empty vset_inv lookup
-          (local.Kruskal_E_to_G S) (fst e)" for y
-      unfolding DFS.DFS_axioms_def[OF dfs.DFS_axioms]
-      using   lookup_in_dVs pair_graph_u_invar
-      by(unfold Pair_Graph_U_RBT.pair_graph_u_invar_def Kruskal_E_to_G_def adj_inv_def)
-        simp
-    hence DFS_thms: "lookup (local.Kruskal_E_to_G S) (fst e) \<noteq> None \<Longrightarrow>
-        DFS_thms map_empty RBT_Map.delete vset_insert isin t_set sel update adj_inv vset_empty vset_delete vset_inv
-     vset_union vset_inter vset_diff lookup (Kruskal_E_to_G S) (fst e)"
-      by(auto intro!: DFS_thms.intro dfs.DFS_axioms DFS_thms_axioms.intro )
-    have graph_abs_with_e: "graph_abs (set_of_pair ` insert e (t_set S))"
-      using that  G_arefl
-      by(fastforce intro!: graph_abs.intro 
-          exI[of "\<lambda> u. \<exists> v. {fst e, snd e} = {u, v} \<and> u \<noteq> v" "fst e"] 
-          exI[of "\<lambda> v. {fst e, snd e} = {fst e, v} \<and> fst e \<noteq> v" "snd e"]
-          simp add: dblton_graph_def Vs_def)
-    have graph_abs_without_e: "graph_abs (set_of_pair `(t_set S))"
-      using graph_abs_mono graph_abs_with_e by auto
-    have graph_abs_vset_insert:"graph_abs (set_of_pair` t_set (vset_insert e S))"
-      using RBT.set_tree_insert[of S] case_assms(1) graph_abs_with_e 
-      by(simp add:vset_inv_def)
-    show ?thesis 
-      unfolding dfs_impl_def dfs_initial_state_def
-    proof(cases "lookup (local.Kruskal_E_to_G S) (fst e) \<noteq> None 
-         \<and> lookup (local.Kruskal_E_to_G S) (snd e) \<noteq> None", goal_cases)
-      case 1
-      hence 1: "lookup (local.Kruskal_E_to_G S) (fst e) \<noteq> None" 
-        "lookup (local.Kruskal_E_to_G S) (snd e) \<noteq> None" by auto
-      note one = this
-      show ?case
-      proof(subst DFS_thms.DFS_impl_to_DFS[OF DFS_thms, OF 1(1)],
-          rule, all \<open>rule ccontr\<close>, goal_cases)
-        case 1
-        then obtain u C where uC_prop:"decycle 
-                 (set_of_pair ` (t_set (vset_insert e S))) u C" by auto
-        moreover have  not_cycle_old:"\<not> decycle (set_of_pair `(t_set S)) u C" 
-          using case_assms(2)  graph_abs.has_no_cycle_def[OF graph_abs_input_G ] G_good
-          by simp
-        ultimately have e_and_C:"set_of_pair e \<in> set C" "set C \<subseteq> set_of_pair ` (t_set (vset_insert e S))"      
-          using case_assms(1) dfs.Graph.vset.set.set_insert[of S]
-            new_edge_in_decycle not_cycle_old uC_prop epath_edges_subset  
-          by (fastforce simp add:  decycle_def )+
-        then obtain C1 C2 where C_split:"C = C1@[set_of_pair e]@C2"
-          by (metis append_Cons append_self_conv2 split_list_last)
-        obtain urC where urC_props: "map set_of_pair urC = C" "set urC \<subseteq> t_set (vset_insert e S)"
-          using  get_urlist_to_dbltn[OF e_and_C(2)] by blast
-        obtain q where q_prop:"walk_betw (set_of_pair ` (insert e (t_set S))) u q u"
-          "C = edges_of_path q"
-          using epath_imp_walk_betw[of _ u "C" u]  uC_prop 
-          by(auto simp add: decycle_def  Pair_Graph_RBT.set.set_insert[OF case_assms(1)])
-        hence e_in_p: "set_of_pair e \<in> set (edges_of_path q)"
-          using e_and_C(1) by blast
-        have lengthq: "length q \<ge> 2" 
-          using \<open>set_of_pair e \<in> set (edges_of_path q)\<close> edges_of_path_nempty by fastforce
-        have v1v2: "fst e \<noteq> snd e" 
-          using G_arefl that by auto
-        show ?case proof(cases "lookup (local.Kruskal_E_to_G S) (snd e)")
-          case None
-          thus ?thesis 
-            by (simp add: one(2))
-        next
-          case (Some neighb)
-          have no_distinct_path:"\<nexists>p. distinct p \<and>
-              vwalk_bet (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S)) (fst e) p (snd e)"
-            using DFS_thms.DFS_correct_1[OF DFS_thms] Some  one 1 by blast
-          have no_other_e:"(set_of_pair e) \<notin> (set_of_pair ` t_set S)"
-          proof(rule ccontr, goal_cases)
-            case 1
-            then obtain d where d_prop:"set_of_pair d = set_of_pair e" "d \<in> t_set S" by auto
-            hence "{(fst d, snd d), (snd d, fst d)} \<subseteq> 
-                  (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S))"
-              by (simp add: RBT_Set.empty_def digraph_abs_is)
-            moreover have "(fst e, snd e) = (fst d, snd d)\<or>(fst e, snd e) = (snd d, fst d)"
-              using d_prop by(unfold set_of_pair_def' doubleton_eq_iff) presburger
-            ultimately have "vwalk_bet (dfs.Graph.digraph_abs (Kruskal_E_to_G S)) 
-                         (fst e) [fst e, snd e] (snd e)" 
-              by fastforce
-            moreover have "distinct [fst e, snd e]"
-              using v1v2 by auto
-            ultimately show ?case 
-              using   no_distinct_path by blast
-          qed 
-          moreover have dbltn_inj:"inj_on set_of_pair (t_set S) "
-            using S_in_input_G by (auto intro!: to_dbltn_inj[simplified])
-          ultimately have dbltn_inj_big:"inj_on set_of_pair (insert e (t_set S))" by auto
-          moreover have C_subset:"set urC \<subseteq> (insert e (t_set S))"
-            using case_assms(1) dfs.Graph.vset.set.set_insert urC_props(2) by auto
-          ultimately have inj_C:"inj_on set_of_pair (set urC)" 
-            by (meson inj_on_subset)
-          have distinct_edges_q:"distinct (edges_of_path q)"
-            using q_prop(2) distinct_map[of set_of_pair urC] uC_prop e_and_C inj_C
-            by(auto simp add: decycle_def) 
-          have e_vs_in_new_v_set:"set_of_pair e \<subseteq> Vs (set_of_pair ` insert e (t_set S))"
-            by (simp add: vs_member)
-          then obtain q1 q2 where q1_q2_prop: 
-            "q = q1@[fst e, snd e]@ q2 \<or> q = q1@[snd e, fst e]@ q2"
-            using e_and_C(1) q_prop(2) xy_in_edges_of_path_split[of "fst e" "snd e" q] by auto
-          obtain q' where  path_without_e:"walk_betw (set_of_pair `  (t_set S)) (fst e) q' (snd e)"
-          proof(cases rule: disjE[OF q1_q2_prop], all "cases q1", all \<open>cases q2\<close>, goal_cases)
-            case 1
-            then show ?case 
-              using q_prop(1) v1v2 walk_between_nonempty_pathD(3) walk_between_nonempty_pathD(4) by fastforce
-          next
-            case (2 a list)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [fst e]) (fst e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "fst e" "snd e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) (snd e # q2) u"
-              using q_prop(1) 2(2)  by(intro walk_suff[of _ u "q1@[fst e]" "snd e" q2 u]) force 
-            ultimately have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) ([snd e] @ q2) (fst e)"
-              by (simp add: "2"(3) walk_betw_def)
-            have a4:"set (edges_of_path ([snd e] @ q2)) \<subseteq> set (edges_of_path q)"
-              using "2"(2) "2"(3) by auto
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path ([snd e] @ q2))" 
-              using "2"(2) "2"(3) distinct_edges_q by auto
-            ultimately have a6:"set (edges_of_path ([snd e] @ q2)) \<subseteq> (set_of_pair `(t_set S))" 
-              using a3 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1)by fast
-            have "walk_betw (set_of_pair `(t_set S)) (snd e) ([snd e] @ q2) (fst e)"  
-              using walk_betw_strengthen[OF a3 _ a6] 2(4) by simp
-            hence "walk_betw (set_of_pair `(t_set S)) (fst e) (rev ([snd e] @ q2)) (snd e)" 
-              by (meson walk_symmetric)
-            thus ?case
-              using 2(1) by simp         
-          next
-            case (3 a list)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [fst e]) (fst e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "fst e" "snd e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) (snd e # q2) u"
-              using q_prop(1) 3(2)  by(intro walk_suff[of _ u "q1@[fst e]" "snd e" q2 u]) force 
-            ultimately have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) (q1@ [fst e] ) (fst e)"
-              by (simp add: "3"(4) walk_betw_def)
-            have a4:"set (edges_of_path (q1@ [fst e])) \<subseteq> set (edges_of_path q)" 
-              using 3(2-) edges_of_path_append_subset_2 by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path (q1@ [fst e]))" 
-              using  distinct_edges_q by(unfold 3(2) edges_of_path_symmetric_split) simp
-            ultimately have a6:"set (edges_of_path (q1@ [fst e])) \<subseteq> (set_of_pair `(t_set S))" 
-              using a3 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1)by fast
-            have "walk_betw (set_of_pair `(t_set S)) (snd e) (q1@ [fst e]) (fst e)"  
-              using walk_betw_strengthen[OF a3 _ a6] 3(3) by simp
-            hence "walk_betw (set_of_pair `(t_set S)) (fst e) (rev (q1@ [fst e])) (snd e)" 
-              by (meson walk_symmetric)
-            thus ?case
-              using 3(1) by simp 
-          next
-            case (4 a list aa lista)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [fst e]) (fst e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "fst e" "snd e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) (snd e # q2) u"
-              using q_prop(1) 4(2)  by(intro walk_suff[of _ u "q1@[fst e]" "snd e" q2 u]) force     
-            have a4:"set (edges_of_path (q1@ [fst e])) \<subseteq> set (edges_of_path q)" 
-              using 4(2-) edges_of_path_append_subset_2 by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path (q1@ [fst e]))" 
-              using  distinct_edges_q by(unfold 4(2) edges_of_path_symmetric_split) simp
-            ultimately have a6:"set (edges_of_path (q1@ [fst e])) \<subseteq> (set_of_pair `(t_set S))" 
-              using graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast
-            have a4:"set (edges_of_path ([snd e] @ q2)) \<subseteq> set (edges_of_path q)"
-              using "4"(2) edges_of_path_append_subset by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path ([snd e] @ q2))" 
-              using  "4"(4) distinct_edges_q by(unfold 4(2) edges_of_path_symmetric_split) simp 
-            moreover have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (snd e) ([snd e] @ q2) u"
-              using a2 a1 by simp 
-            ultimately have a7:"set (edges_of_path ([snd e] @ q2)) \<subseteq> (set_of_pair `(t_set S))"
-              using  a1 a2 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast 
-            have "walk_betw (set_of_pair `(t_set S)) u (q1@ [fst e]) (fst e)"  
-              using walk_betw_strengthen 4(3) a1 a6 by fastforce
-            moreover have "walk_betw (set_of_pair `(t_set S)) (snd e) ( [snd e]@q2)u"  
-              using walk_betw_strengthen[OF a3] 4(3)  "4"(4) a7 by fastforce
-            ultimately have  "walk_betw (set_of_pair `(t_set S)) (snd e) ( ([snd e]@q2@(tl q1)@[fst e])) (fst e)" 
-              using "4"(3) walk_transitive_2 by fastforce
-            then show ?case 
-              using 4(1)[of "rev ([snd e]@q2@(tl q1)@[fst e])"]
-              by (meson walk_symmetric)
-          next
-            case 5
-            then show ?case 
-              using q_prop(1) v1v2 walk_between_nonempty_pathD(3) walk_between_nonempty_pathD(4) by fastforce
-          next
-            case (6 a list)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [snd e]) (snd e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "snd e" "fst e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) (fst e # q2) u"
-              using q_prop(1) 6(2)  by(intro walk_suff[of _ u "q1@[snd e]" "fst e" q2 u]) force 
-            ultimately have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) ([fst e] @ q2) (snd e)"
-              by (simp add: "6"(3) walk_betw_def)
-            have a4:"set (edges_of_path ([fst e] @ q2)) \<subseteq> set (edges_of_path q)"
-              using "6"(2) "6"(3) by auto
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path ([fst e] @ q2))" 
-              using "6"(2) "6"(3) distinct_edges_q 
-              by (simp add: insert_commute)
-            ultimately have a6:"set (edges_of_path ([fst e] @ q2)) \<subseteq> (set_of_pair `(t_set S))" 
-              using a3 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast
-            have "walk_betw (set_of_pair `(t_set S)) (fst e) ([fst e] @ q2) (snd e)"  
-              using walk_betw_strengthen[OF a3 _ a6] 6(4) by simp
-            thus ?case
-              using 6(1) by simp         
-          next
-            case (7 a list)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [snd e]) (snd e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "snd e" "fst e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) (fst e # q2) u"
-              using q_prop(1) 7(2)  by(intro walk_suff[of _ u "q1@[snd e]" "fst e" q2 u]) force 
-            ultimately have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) (q1@ [snd e] ) (snd e)"
-              by (simp add: "7"(4) walk_betw_def)
-            have a4:"set (edges_of_path (q1@ [snd e])) \<subseteq> set (edges_of_path q)" 
-              using 7(2-) edges_of_path_append_subset_2 by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path (q1@ [snd e]))" 
-              using  distinct_edges_q using 7(2) 
-              by (simp add: "7"(4) edges_of_path_snoc_2 insert_commute)
-            ultimately have a6:"set (edges_of_path (q1@ [snd e])) \<subseteq> (set_of_pair `(t_set S))" 
-              using a3 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast
-            have "walk_betw (set_of_pair `(t_set S)) (fst e) (q1@ [snd e]) (snd e)"  
-              using walk_betw_strengthen[OF a3 _ a6] 7(3) by simp
-            thus ?case
-              using 7(1) by simp 
-          next
-            case (8 a list aa lista)
-            hence a1:"walk_betw (set_of_pair ` insert e (t_set S)) u (q1 @ [snd e]) (snd e)"
-              using q_prop(1) by (intro walk_pref[of _ u q1 "snd e" "fst e # q2" u]) force
-            moreover have a2:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) (fst e # q2) u"
-              using q_prop(1) 8(2)  by(intro walk_suff[of _ u "q1@[snd e]" "fst e" q2 u]) force     
-            have a4:"set (edges_of_path (q1@ [snd e])) \<subseteq> set (edges_of_path q)" 
-              using 8(2-) edges_of_path_append_subset_2 by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path (q1@ [snd e]))" 
-              using  distinct_edges_q 8(2) edges_of_path_symmetric_split[of q1 "snd e" "fst e" q2]
-              by (simp add: insert_commute)
-            ultimately have a6:"set (edges_of_path (q1@ [snd e])) \<subseteq> (set_of_pair `(t_set S))" 
-              using graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast
-            have a4:"set (edges_of_path ([fst e] @ q2)) \<subseteq> set (edges_of_path q)"
-              using 8(2) edges_of_path_append_subset by fastforce
-            moreover have a5:"set_of_pair e \<notin> set (edges_of_path ([fst e] @ q2))" 
-              using 8(4) distinct_edges_q 8(2) edges_of_path_symmetric_split[of q1 "snd e" "fst e" q2] 
-              by (simp add: insert_commute)
-            moreover have a3:"walk_betw (set_of_pair ` insert e (t_set S)) (fst e) ([fst e] @ q2) u"
-              using a2 a1 by simp 
-            ultimately have a7:"set (edges_of_path ([fst e] @ q2)) \<subseteq> (set_of_pair `(t_set S))"
-              using  a1 a2 graph_abs.path_ball_edges' graph_abs_with_e walk_between_nonempty_pathD(1) by fast 
-            have "walk_betw (set_of_pair `(t_set S)) u (q1@ [snd e]) (snd e)"  
-              using walk_betw_strengthen 8(3) a1 a6 by fastforce
-            moreover have "walk_betw (set_of_pair `(t_set S)) (fst e) ( [fst e]@q2)u"  
-              using walk_betw_strengthen[OF  a3] 8(3)  8(4) a7 by simp
-            ultimately have  "walk_betw (set_of_pair `(t_set S)) (fst e) ( ([fst e]@q2@(tl q1)@[snd e])) (snd e)" 
-              using 8(3) walk_transitive_2 by fastforce
-            then show ?case using 8(1) by auto
-          qed
-          have  dfs_vwalk:"vwalk_bet (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S)) (fst e) q' (snd e)"
-            apply(subst same_dgraphabs, subst Pair_Graph_U_RBT.ugraph_abs_digraph_abs[symmetric])
-            using local.Kruskal_E_to_G_def pair_graph_u_invar 
-              graph_abs.walk_betw_iff_vwalk_bet[OF graph_abs_without_e]  path_without_e 
-            by (simp  add: ugraph_abs_is )+
-          obtain q'' where "vwalk_bet (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S)) (fst e) q'' (snd e)"
-            "distinct q''" 
-            using  vwalk_bet_to_distinct_is_distinct_vwalk_bet[OF dfs_vwalk]
-            by(auto simp add: distinct_vwalk_bet_def)
-          thus False 
-            using no_distinct_path by blast
-        qed
-      next
-        case 2
-        note two = this
-        show ?case 
-        proof(cases "lookup (local.Kruskal_E_to_G S) (snd e)")
-          case None 
-          hence "lookup (local.Kruskal_E_to_G S) (fst e) = None" 
-            using two(2) by blast
-          thus False 
-            by (simp add: one)
-        next
-          case (Some neighbs)
-          hence dfs_reachable:"return
-         (dfs.DFS (local.Kruskal_E_to_G S) (snd e) (DFS.initial_state vset_insert vset_empty (fst e))) =
-             Reachable" 
-            using two(2) return.exhaust by auto
-          then obtain p where p_vwalk:"vwalk_bet (dfs.Graph.digraph_abs (local.Kruskal_E_to_G S)) (fst e)
-                                      p (snd e)"
-            using DFS_thms.DFS_correct_2[OF DFS_thms[OF one(1)]] dfs_reachable by auto
-          have walk_betw_around_e:"walk_betw (set_of_pair ` t_set S) (fst e) p (snd e)"
-            apply(subst  ugraph_abs_is[symmetric], subst graph_abs.walk_betw_iff_vwalk_bet,
-                simp add: graph_abs_without_e ugraph_abs_is)
-            using  pair_graph_u_invar  p_vwalk graph_abs_without_e
-            by(auto simp add: Pair_Graph_U_RBT.ugraph_abs_digraph_abs same_dgraphabs Kruskal_E_to_G_def)
-            have "epath (set_of_pair ` t_set S) (fst e) (edges_of_path p) (snd e)"
-              using walk_betw_around_e graph_abs_without_e 
-              by(auto elim:  graph_abs.dblton_E intro!: walk_betw_imp_epath)
-          moreover then obtain p' where p'_prop:"map set_of_pair p' = edges_of_path p" "set p' \<subseteq>  (t_set S)"
-            using epath_edges_subset get_urlist_to_dbltn by force
-          ultimately have epath_first_path:"epath (set_of_pair `  (t_set S)) (fst e) (map set_of_pair p') (snd e)"  
-            by simp
-          then obtain p'' where p''_prop:"epath (set_of_pair ` t_set S) (fst e) p'' (snd e)" 
-            "set p'' \<subseteq> set (map set_of_pair p')" "distinct p''"
-            using  epath_distinct_epath by fast
-          obtain p_mul where p_mul: "map set_of_pair p_mul = p''" "set p_mul \<subseteq> set p'"
-            using get_urlist_to_dbltn p''_prop(2) by force
-          hence epath_p_mul:"epath (set_of_pair ` t_set S) (fst e) (map set_of_pair p_mul) (snd e)"
-            using p''_prop(1) by blast
-          hence epath_first_path:"epath (set_of_pair ` (insert e (t_set S))) (fst e) (map set_of_pair p_mul) (snd e)"  
-            by (auto intro: epath_subset image_mono subset_insertI)
-          moreover have "epath (set_of_pair ` (insert e (t_set S))) (snd e) [set_of_pair e] (fst e)"      
-            using  G_arefl[of e]  that by(auto intro!: epath_single) 
-          ultimately have epath3:"epath (set_of_pair ` (insert e (t_set S))) (fst e) 
-                              (map set_of_pair (p_mul@[e])) (fst e)" 
-            by (auto intro: epath_append)
-          moreover have "set (p_mul@[e]) \<subseteq> insert e (t_set S)" 
-            using p'_prop(2) p_mul(2) by auto
-          moreover have "2 < length (p_mul@[e])" 
-          proof-
-            have  "2 \<le> length (p_mul@[e])"
-              using epath_non_empty[OF epath_p_mul, simplified length_map] G_arefl that by auto
-            moreover have "2 = length (p_mul@[e]) \<Longrightarrow> False"
-            proof(goal_cases)
-              case 1
-              then obtain d where p_mul_is:"p_mul= [d]"
-                by(cases p_mul rule: vwalk_arcs.cases) auto
-              have "snd d = snd e \<or> snd d = fst e"
-                using epath3[simplified p_mul_is] by auto
-              moreover have "fst d = snd e \<or> fst d = fst e"
-                using epath3[simplified p_mul_is] by auto
-              ultimately have "e = d \<or> e = prod.swap d \<or> e = prod.swap e \<or> d= prod.swap d" 
-                using surjective_pairing[of e] surjective_pairing[of d] 
-                by (fastforce simp add: prod.swap_def)
-              thus False 
-                using case_assms(4) p'_prop(2) p_mul(2)
-                  p_mul_is that v1_never_v2[of e e] v1_never_v2[of d d] 
-                  v1_never_v2[of d e] 
-                by auto
-            qed
-            ultimately show ?thesis by fastforce
-          qed
-          moreover have " distinct (map (\<lambda>x. {fst x, snd x}) (p_mul @ [e]))"
-          proof-
-            have "distinct (p_mul@[e])"
-            proof-
-              have "distinct p_mul"
-                using p_mul(1)  p''_prop(3) by (auto simp add: distinct_map)
-              moreover have "set p_mul \<subseteq> t_set S" 
-                using p'_prop(2) p_mul(2) by order
-              ultimately show ?thesis using assms(4) by auto
-            qed
-            moreover have "inj_on set_of_pair (set (p_mul @ [e]))"
-              using \<open>set (p_mul @ [e]) \<subseteq> insert e (t_set S)\<close> that to_dbltn_inj by blast
-            ultimately show ?thesis
-              by(simp add: distinct_map)
-          qed
-          ultimately have "decycle (set_of_pair ` (t_set (vset_insert e S))) (fst e) (map set_of_pair (p_mul@[e]))" 
-            by(simp add: decycle_def dfs.Graph.vset.set.set_insert[OF case_assms(1)])
-          thus ?thesis 
-            using 2(1) by simp
-        qed
-      qed
-    next
-      case 2
-      have "(\<nexists>u. Ex (decycle (set_of_pair ` (t_set (vset_insert e (id S)))) u))"
-      proof(rule ccontr,goal_cases)
-        case 1
-        then obtain u C where uC:"decycle (set_of_pair ` (insert e (t_set S))) u C"
-          using case_assms(1) dfs.Graph.vset.set.set_insert by fastforce
-        hence C_prop: "epath (set_of_pair ` insert e (t_set S)) u ( C) u"
-          " 2 \<le> length C" "distinct C"
-          by(auto simp add: decycle_def) 
-        obtain urC where urC: "set urC \<subseteq> insert e (t_set S)" "map set_of_pair urC = C"
-          using  epath_edges_subset[OF C_prop(1)] get_urlist_to_dbltn by meson
-        have e_in_C:"e \<in> set urC"
-        proof(rule ccontr, goal_cases)
-          case 1
-          have "epath ((\<lambda>x. {fst x, snd x}) ` t_set S) u C u" 
-            using "1" image_mono[OF urC(1), of set_of_pair]  urC(1,2) 
-              image_mono[of "set urC" "t_set S"set_of_pair] image_set[of set_of_pair urC] 
-            by (intro epath_subset_other_set[OF C_prop(1)])(auto simp add: list.set_map  subset_insert[OF 1, of "t_set S"])
-          hence "decycle (set_of_pair ` (t_set S)) u C"
-            using uC
-            by (auto simp add: decycle_def)
-          then show ?case 
-            using case_assms(2)  graph_abs.has_no_cycle_def[OF graph_abs_input_G] G_good by simp
-        qed
-        obtain C1 C2 where C1C2:"urC = C1@[e]@C2"
-          by (metis append_Cons append_Nil e_in_C in_set_conv_decomp_first)
-        hence epath_extended:"epath  (set_of_pair ` insert e (t_set S)) u (map set_of_pair (C1@[e]@C2@C1@[e]@C2@C1@[e]@C2)) u"
-          using epath_append C_prop(1)[simplified C1C2] urC by force
-        have middle_three_rewrite:"xs@[x,y,z]@ys = (xs@[x])@[y]@(z#ys)" for x y z xs ys by auto
-        have e_path_very_verbose: "epath (set_of_pair ` insert e (t_set S)) u
-                    (butlast (map set_of_pair (C1 @ [e] @ C2 @ C1)) @
-                    [last (map set_of_pair (C1 @ [e] @ C2 @ C1)), set_of_pair e, hd (map set_of_pair (C2 @ C1 @ [e] @ C2))] @
-                    tl (map set_of_pair (C2 @ C1 @ [e] @ C2))) u"
-          using epath_extended
-          apply(rule back_subst[of "\<lambda> p. epath _ _ p _ "])
-          apply(subst middle_three_rewrite) 
-          apply(subst append_butlast_last_id, simp)
-          apply(subst hd_Cons_tl,simp)
-          by auto
-       from epath_find_splitter_advanced[OF e_path_very_verbose] 
-       obtain x y where xy_prop:"set_of_pair e = {x, y}"
-          "x \<noteq> y"
-          "epath (set_of_pair ` insert e (t_set S)) u (map set_of_pair (C1 @ [e] @ C2 @ C1)) x"
-          "epath (set_of_pair ` insert e (t_set S)) y (map set_of_pair (C2 @ C1 @ [e] @ C2)) u"
-          "x \<in> last (map set_of_pair (C1 @ [e] @ C2 @ C1)) \<inter> set_of_pair e"
-          "y \<in> set_of_pair e \<inter> hd (map set_of_pair (C2 @ C1 @ [e] @ C2))" 
-          by(subst (asm) append_butlast_last_id, simp) force
-        have C1C2_empt:"C2@C1 \<noteq> []" 
-          using C1C2 C_prop(2) urC(2) by auto
-        define d1 where "d1 = last (C1 @ [e] @ C2 @ C1)"
-        have d1_def': "d1 = last (C2@C1)"
-          using C1C2_empt d1_def by auto
-        define d2 where "d2 = hd  (C2 @ C1 @ [e] @ C2)"
-        have d2_def': "d2 = hd (C2@C1)" 
-          using C1C2_empt  by(auto simp add: d2_def hd_append)
-        have xy_prop':"x \<in> set_of_pair d1 \<inter> set_of_pair e"
-          "y \<in> set_of_pair e \<inter> set_of_pair d2" 
-          using xy_prop(5,6)
-          by(all \<open>subst (asm) last_map, simp\<close>, all \<open>subst (asm) hd_map, simp\<close>)
-            (auto simp add: d2_def d1_def)
-        have last_in:"d1 \<in> set urC"
-          using C1C2   by(subst d1_def, intro set_rev_mp[OF last_in_set,of _  "set urC"]) auto
-        have hd_in:"d2 \<in> set urC"
-          using C1C2   by(subst d2_def, intro set_rev_mp[OF hd_in_set,of _  "set urC"]) auto
-        have  d1_prop:"d1 \<in> set urC" "set_of_pair e \<inter> set_of_pair d1 \<noteq> {}" 
-          using last_in xy_prop(1,5) by(all \<open>subst (asm) last_map, simp\<close>)(auto simp add: d1_def)
-        have  d2_prop:"d2 \<in> set urC" "set_of_pair e \<inter> set_of_pair d2 \<noteq> {}" 
-          using hd_in xy_prop(1,6) by(all \<open>subst (asm) hd_map, simp\<close>)(auto simp add: d2_def)
-        have "d1 \<in> insert e (t_set S)" 
-          using C_prop(3) last_in urC by blast
-        moreover  have d1_not_e:"d1 \<noteq> e"
-        proof(rule ccontr, goal_cases)
-          case 1
-          hence "e \<in> set (C2@C1)"
-            using C1C2_empt d1_def' last_in_set by blast
-          hence "\<not> distinct urC"
-            using C1C2 by fastforce
-          then show ?case 
-            using C_prop(3) distinct_map urC(2) by auto
-        qed
-        ultimately have d1_in_S:"d1 \<in>  (t_set S)" 
-          by simp
-        have  "d2 \<in> insert e (t_set S)" 
-          using C_prop(2) hd_in urC(1) by auto
-        moreover have d2_not_e:"d2 \<noteq> e"
-        proof(rule ccontr, goal_cases)
-          case 1
-          hence "e \<in> set (C2@C1)"
-            using C1C2_empt d2_def' hd_in_set by blast
-          hence "\<not> distinct C"
-            using C1C2 urC by auto
-          then show ?case
-            by (simp add: C_prop(3))
-        qed
-        ultimately have d2_in_S: "d2 \<in> (t_set S)" by simp
-        have dir_ds_in:"(fst d1, snd d1) \<in> G.digraph_abs (local.Kruskal_E_to_G S)"
-          "(snd d1, fst d1) \<in> G.digraph_abs (local.Kruskal_E_to_G S)"
-          "(fst d2, snd d2) \<in> G.digraph_abs (local.Kruskal_E_to_G S)"
-          "(snd d2, fst d2) \<in> G.digraph_abs (local.Kruskal_E_to_G S)"
-          by (simp add: d1_in_S d2_in_S digraph_abs_is)+
-        have graph_inv:"G.graph_inv (local.Kruskal_E_to_G S)" 
-          using local.Kruskal_E_to_G_def pair_graph_u_invar by force
-        have fst_and_snd_same_none:
-          "\<And> e. e \<in> Pair_Graph_U_RBT.digraph_abs (Kruskal_E_to_G S) \<Longrightarrow>
-       (lookup (Kruskal_E_to_G S) (fst e) \<noteq> None) =
-       (lookup (Kruskal_E_to_G S) (snd e) \<noteq> None)" 
-          using  G_arefl
-            Kruskal_Graphs_Matroids_proofs.edges_invar_imp_graph_invar(3)
-            [simplified edges_to_graph_def[of fst snd, simplified atomize_eq, symmetric]]             
-            S_in_input_G case_assms(1) by (unfold Kruskal_E_to_G_def) blast
-        have "lookup (local.Kruskal_E_to_G S) (fst e) \<noteq> None" 
-          using dir_ds_in  d1_prop(2) d2_prop(2) 2 d1_not_e d2_not_e  isin.simps(1)  xy_prop(1) xy_prop' 
-          apply(cases "lookup (local.Kruskal_E_to_G S) (fst d1)")
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (snd d1)"\<close>)
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (fst d2)"\<close>)
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (snd d2)"\<close>)
-          using fst_and_snd_same_none[of d1] fst_and_snd_same_none[of d2] 
-          apply(all \<open>simp add: doubleton_eq_iff  G.neighbourhood_def
-                Pair_Graph_RBT.G.are_connected_abs[OF graph_inv, symmetric]\<close>) 
-          by metis
-        moreover have "lookup (local.Kruskal_E_to_G S) (snd e) \<noteq> None"
-          using dir_ds_in  d1_prop(2) d2_prop(2) 2 d1_not_e d2_not_e  C1C2_empt  isin.simps(1)  xy_prop(1) xy_prop' 
-          apply(cases "lookup (local.Kruskal_E_to_G S) (fst d1)")
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (snd d1)"\<close>)
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (fst d2)"\<close>)
-          apply(all \<open>cases "lookup (local.Kruskal_E_to_G S) (snd d2)"\<close>) 
-          apply(all \<open>simp add: doubleton_eq_iff  G.neighbourhood_def 
-                  Pair_Graph_RBT.G.are_connected_abs[OF graph_inv, symmetric]\<close>)+
-          using fst_and_snd_same_none[of d1] fst_and_snd_same_none[of d2] 
-          by metis+
-        ultimately show ?case
-          using "2" by auto
-      qed
-      thus ?case 
-        using "2" by blast
-    qed
+    have ins: "insert {fst e, snd e} ?X \<subseteq> set_of_pair ` t_set input_G"
+      using that sub
+      by auto
+    have "{fst e, snd e} \<notin> ?X"
+      using to_dbltn_inj[of "insert e (t_set S)"] that sub assms(4)
+      by auto
+    moreover have "\<exists>p. walk_betw ?X (fst e) p (snd e)" if "decycle (insert {fst e, snd e} ?X) u C" for u C
+      using input.decycle_edge_path[OF ins that] new_edge_in_decycle[OF _ that] forest
+      unfolding input.has_no_cycle_def
+      by (blast intro: walk_symmetric)
+    ultimately show ?thesis
+      using input.has_no_cycle_ex_unique_path[OF ins] ins
+      unfolding input.has_no_cycle_def
+      by auto
   qed
-  show ?case 
-    using second_eq dfs.Graph.vset.set.set_insert[OF assms(1)] graph_abs.has_no_cycle_def[OF graph_abs_input_G]
-    by (cases "Card_Set2_RBT.subseteq (vset_insert e S) input_G ",
-        unfold local_indep_oracle_def  first_eq ) 
-      (auto simp add: G_good)  
+  thus ?thesis
+    using assms(1) G_good sub vertices
+      DFS_thms.DFS_correct_1_strong[OF dfs] DFS_thms.DFS_correct_2(1)[OF dfs, of "snd e"]
+    by (cases "return (dfs_impl ?G (snd e) (dfs_initial_state (fst e)))")
+       (auto simp: local_indep_oracle_def indep Card_Set2_RBT.set_subseteq dfs.Graph.vset.set.invar_insert
+           dfs.Graph.vset.set.set_insert dfs_impl_def dfs_initial_state_def DFS_thms.DFS_impl_to_DFS[OF dfs]
+           walks[simplified] dest: vwalk_bet_endpoints)
 qed
 end
 
