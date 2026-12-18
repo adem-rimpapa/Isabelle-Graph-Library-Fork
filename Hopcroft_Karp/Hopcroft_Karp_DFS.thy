@@ -31,7 +31,7 @@ text \<open>The layered graph and the targets of a search depend on the matching
   iterators over the layered graph of the distances that it computes iterate. The bipartite graph
   @{term G} with the sides @{term L} and @{term R} is only used in the specification.\<close>
 
-locale Hopcroft_Karp_Layered =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Layered =
   mate: Matching_Specs where K = mate_K and nil = nil and matching_invar = mate_invar
     and matching_abstract = mate_matching and get_partner = mate_get
   for mate_K        :: "'v set"
@@ -46,12 +46,12 @@ begin
 
 abbreviation "mate v \<equiv> mate_get M v"
 
-definition "free_vertex v = (mate v = nil)"
+definition \<^marker>\<open>provenance ai_human\<close> "free_vertex v = (mate v = nil)"
 
 text \<open>The edges that raise the distance by one: the unmatched edges from a left vertex to a right
   vertex, and the matched edges from a right vertex to its mate.\<close>
 
-definition "layered_graph_of dm =
+definition \<^marker>\<open>provenance ai_human\<close> "layered_graph_of dm =
   {(l, r) | l r. l \<in> L \<and> {l, r} \<in> G \<and> dist_lookup dm l \<noteq> \<infinity> \<and>
                  dist_lookup dm r = dist_lookup dm l + 1} \<union>
   {(r, mate r) | r. r \<in> R \<and> \<not> free_vertex r \<and> dist_lookup dm r \<noteq> \<infinity> \<and>
@@ -60,7 +60,7 @@ definition "layered_graph_of dm =
 text \<open>A target is a free vertex that is not at distance \<open>0\<close>. The roots, which are free left
   vertices, are at distance \<open>0\<close>, so the test excludes them without a test of the side.\<close>
 
-definition "target_of dm v = (free_vertex v \<and> dist_lookup dm v \<noteq> 0)"
+definition \<^marker>\<open>provenance ai_human\<close> "target_of dm v = (free_vertex v \<and> dist_lookup dm v \<noteq> 0)"
 
 end
 
@@ -71,7 +71,7 @@ text \<open>The search accesses the neighbourhoods through iterators (@{locale i
   through its mate function (@{locale Matching_Specs}) and the distances @{term dists} through
   the lookup function of a map.\<close>
 
-locale Hopcroft_Karp_DFS =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS =
   Hopcroft_Karp_Layered mate_K nil mate_invar mate_matching mate_get G L R dist_lookup M +
   nbs: indexed_set_cursor where
       idx_invar = nbs_invar and idx_abstract = nbs_abstract and idx_current = nbs_current and
@@ -122,16 +122,16 @@ subsection \<open>The search as an instance of the iterator skeleton\<close>
 text \<open>The search stops when a target is on top of the stack. The callbacks do nothing: the result
   is the stack.\<close>
 
-definition "hk_found (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) =
+definition \<^marker>\<open>provenance ai_human\<close> "hk_found (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) =
    (case it_stack dfs_state of [] \<Rightarrow> False | v # stack_tl \<Rightarrow> target v)"
 
-definition "hk_on_found (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
+definition \<^marker>\<open>provenance ai_human\<close> "hk_on_found (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
 
-definition "hk_on_empty (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
+definition \<^marker>\<open>provenance ai_human\<close> "hk_on_empty (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
 
-definition "hk_on_backtrack (v::'v) (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
+definition \<^marker>\<open>provenance ai_human\<close> "hk_on_backtrack (v::'v) (dfs_state::('v, 'sset, 'nbs) DFS_Iter_Skel_state) = dfs_state"
 
-sublocale skel: DFS_Iter_Skel
+sublocale \<^marker>\<open>provenance ai_human\<close> skel: DFS_Iter_Skel
   where nbs_invar = nbs_invar and nbs_abstract = nbs_abstract and nbs_current = nbs_current
     and nbs_has = nbs_has and nbs_iterated = nbs_iterated and nbs_remaining = nbs_remaining
     and nbs_move = nbs_move and K = K
@@ -150,15 +150,15 @@ text \<open>A search from the root @{term src}, with the seen set and the iterat
   searches. It returns the path that it found, from the root to a target, together with the new
   seen set and the new iterators.\<close>
 
-definition "initial_state src seen cursors =
+definition \<^marker>\<open>provenance ai_human\<close> "initial_state src seen cursors =
   \<lparr>it_stack = [src], it_seen = seen_insert src seen, it_cursors = cursors\<rparr>"
 
-definition "Hopcroft_Karp_DFS_run src seen cursors =
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_DFS_run src seen cursors =
   (let dfs_state = Hopcroft_Karp_DFS (initial_state src seen cursors)
    in (if it_stack dfs_state = [] then None else Some (rev (it_stack dfs_state)),
        it_seen dfs_state, it_cursors dfs_state))"
 
-definition "Hopcroft_Karp_DFS_run_impl src seen cursors =
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_DFS_run_impl src seen cursors =
   (let dfs_state = Hopcroft_Karp_DFS_impl (initial_state src seen cursors)
    in (if it_stack dfs_state = [] then None else Some (rev (it_stack dfs_state)),
        it_seen dfs_state, it_cursors dfs_state))"
@@ -174,7 +174,7 @@ definition "Hopcroft_Karp_DFS_axiom =
 text \<open>The seen set and the iterators between two searches: the iterators iterate the
   neighbourhoods of the layered graph, and every neighbour that they have passed is seen.\<close>
 
-definition "invar_search seen cursors =
+definition \<^marker>\<open>provenance ai_human\<close> "invar_search seen cursors =
   (seen_invar seen \<and> nbs_invar cursors \<and>
    (\<forall>v\<in>K. nbs_abstract cursors v = Pair_Graph.neighbourhood layered_graph v) \<and>
    (\<forall>v\<in>K. nbs_iterated cursors v \<subseteq> seen_abstract seen))"
@@ -183,7 +183,7 @@ end
 
 subsection \<open>The proofs\<close>
 
-locale Hopcroft_Karp_DFS_thms = Hopcroft_Karp_DFS +
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_thms = Hopcroft_Karp_DFS +
   assumes Hopcroft_Karp_DFS_axiom: Hopcroft_Karp_DFS_axiom
 begin
 
@@ -327,7 +327,7 @@ lemma run_found_state:
 text \<open>After a search, the seen set and the iterators satisfy the condition for resuming, and the
   root is seen.\<close>
 
-lemma Hopcroft_Karp_DFS_run_invar:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_run_invar:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
     "Hopcroft_Karp_DFS_run src seen cursors = (res, seen', cursors')"
   shows "invar_search seen' cursors'" "insert src (seen_abstract seen) \<subseteq> seen_abstract seen'"
@@ -338,7 +338,7 @@ lemma Hopcroft_Karp_DFS_run_invar:
 text \<open>A path that the search finds leads from the root to a target in the layered graph. It is
   simple, it avoids the vertices that were seen before, and its vertices are seen afterwards.\<close>
 
-lemma Hopcroft_Karp_DFS_run_found:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_run_found:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
     "Hopcroft_Karp_DFS_run src seen cursors = (Some p, seen', cursors')"
   shows "p \<noteq> []" "hd p = src" "target (last p)" "distinct p"
@@ -361,7 +361,7 @@ lemma final_state_closed_walk:
   using final_state_props[OF assms(1-4)] skel.DFS_Iter_Skel_closed_walk[OF assms(5)]
   by blast
 
-lemma Hopcroft_Karp_DFS_run_dead_ends:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_run_dead_ends:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
     "Hopcroft_Karp_DFS_run src seen cursors = (res, seen', cursors')"
     "x \<in> seen_abstract seen' - seen_abstract seen - set (case res of None \<Rightarrow> [] | Some p \<Rightarrow> p)"
@@ -375,7 +375,7 @@ lemma Hopcroft_Karp_DFS_run_dead_ends:
 text \<open>If the search finds no path, then no walk of the layered graph that avoids the vertices
   seen before leads from the root to a target.\<close>
 
-lemma Hopcroft_Karp_DFS_run_not_found:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_run_not_found:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
     "Hopcroft_Karp_DFS_run src seen cursors = (None, seen', cursors')"
     "Vwalk.vwalk_bet layered_graph src q y" "set q \<inter> seen_abstract seen = {}"
@@ -386,7 +386,7 @@ lemma Hopcroft_Karp_DFS_run_not_found:
 
 text \<open>The executable search computes the same result.\<close>
 
-lemma Hopcroft_Karp_DFS_run_impl_same:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_run_impl_same:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
   shows "Hopcroft_Karp_DFS_run_impl src seen cursors = Hopcroft_Karp_DFS_run src seen cursors"
   using skel.DFS_Iter_Skel_impl_same[OF Hopcroft_Karp_DFS_terminates[OF assms]]

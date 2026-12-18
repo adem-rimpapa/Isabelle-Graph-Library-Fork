@@ -64,7 +64,7 @@ end
 
 subsection \<open>The programs\<close>
 
-locale Hopcroft_Karp_Phase_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_imp_code =
   bfs: Hopcroft_Karp_BFS_imp_code nil dinf mate_get_imp dist_get_imp dist_upd_imp adj_fold_imp
     front_clear_imp front_push_imp front_is_empty_imp front_it_init front_it_has_next
     front_it_next left_it_init left_it_has_next left_it_next +
@@ -96,14 +96,14 @@ begin
 
 text \<open>The depth-first search on the iterators over the layered graph.\<close>
 
-sublocale dfs: Hopcroft_Karp_DFS_imp_code lcc.lc_target_imp lcc.lc_has_imp lcc.lc_current_imp
+sublocale \<^marker>\<open>provenance ai_human\<close> dfs: Hopcroft_Karp_DFS_imp_code lcc.lc_target_imp lcc.lc_has_imp lcc.lc_current_imp
   lcc.lc_move_imp seen_isin_imp seen_insert_imp stack_is_empty_imp stack_top_imp stack_push_imp
   stack_pop_imp .
 
 text \<open>Moving the content of the stack into the store, top first, in front of position
   @{term i}.\<close>
 
-partial_function (heap) copy_stack_imp :: "'ki \<Rightarrow> 'v array \<Rightarrow> nat \<Rightarrow> nat Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) copy_stack_imp :: "'ki \<Rightarrow> 'v array \<Rightarrow> nat \<Rightarrow> nat Heap" where
   "copy_stack_imp Ki Pa i = do {
      e \<leftarrow> stack_is_empty_imp Ki;
      if e then return i
@@ -113,14 +113,14 @@ partial_function (heap) copy_stack_imp :: "'ki \<Rightarrow> 'v array \<Rightarr
        _ \<leftarrow> Array.upd (i - 1) v Pa;
        copy_stack_imp Ki Pa (i - 1) } }"
 
-definition "store_path_imp Ki Pa pe = do {
+definition \<^marker>\<open>provenance ai_human\<close> "store_path_imp Ki Pa pe = do {
    _ \<leftarrow> Array.upd (pe - 1) nil Pa;
    copy_stack_imp Ki Pa (pe - 1) }"
 
 text \<open>One step of the searches: a search from the root @{term r}, unless it is seen already.
   The store is filled down to position @{term pe}.\<close>
 
-definition "search_step_imp Ci Si Ki Pa r pe = do {
+definition \<^marker>\<open>provenance ai_human\<close> "search_step_imp Ci Si Ki Pa r pe = do {
    s \<leftarrow> seen_isin_imp Si r;
    if s then return pe
    else do {
@@ -129,7 +129,7 @@ definition "search_step_imp Ci Si Ki Pa r pe = do {
 
 text \<open>The phase. It returns the position from which on the store holds the paths.\<close>
 
-definition "phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa = do {
+definition \<^marker>\<open>provenance ai_human\<close> "phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa = do {
    dist_clear_imp Di;
    fl \<leftarrow> bfs.bfs_imp Li Bi Mi Di Fc Fn;
    n \<leftarrow> Array.len Pa;
@@ -144,7 +144,7 @@ definition "phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa = do {
 text \<open>The store of capacity @{term N} holds the paths @{term ps} from position @{term pe} on,
   each followed by @{term nil}.\<close>
 
-definition "store_assn N ps Pa pe =
+definition \<^marker>\<open>provenance ai_human\<close> "store_assn N ps Pa pe =
   (\<exists>\<^sub>Axs. Pa \<mapsto>\<^sub>a xs *
           \<up>(length xs = N \<and> pe \<le> N \<and> drop pe xs = concat (map (\<lambda>p. p @ [nil]) ps)))"
 
@@ -176,7 +176,7 @@ text \<open>As in the Hungarian method, the proof locale extends the proofs loca
   layered graph (@{thm [source] Hopcroft_Karp_thms.phase_thms}), and it defines the result
   @{term Hopcroft_Karp.hk_phase} of the phase that the top loop uses.\<close>
 
-locale Hopcroft_Karp_Phase_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_imp =
   Hopcroft_Karp_thms where nil = nil +
   base_imp: indexed_set_cursor_imp where idx_invar = base_invar and idx_abstract = base_abstract
     and K = K and idx_current = base_current and idx_has = base_has
@@ -296,7 +296,7 @@ lemma drop_upd_prev:
   using drop_upd[of "i - Suc 0" xs v]
   by simp
 
-lemma copy_stack_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> copy_stack_imp_rule:
   "\<lbrakk>length st \<le> i; i \<le> length xs\<rbrakk> \<Longrightarrow>
    <stk.stack_list_assn st Ki * Pa \<mapsto>\<^sub>a xs> code.copy_stack_imp Ki Pa i
    <\<lambda>i'. stk.stack_list_assn [] Ki * Pa \<mapsto>\<^sub>a (take (i - length st) xs @ rev st @ drop i xs) *
@@ -323,7 +323,7 @@ next
                        stk.stack_pop_list_rule IH)
 qed
 
-lemma store_path_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> store_path_imp_rule:
   assumes "length st + 1 \<le> pe"
   shows "<stk.stack_list_assn st Ki * store_assn N ps Pa pe> code.store_path_imp Ki Pa pe
          <\<lambda>pe'. stk.stack_list_assn [] Ki * store_assn N (rev st # ps) Pa pe' *
@@ -668,7 +668,7 @@ definition "step_assn acc Ci Si Ki Pa N pe = (case acc of (seen, cursors, paths)
    seen_assn seen Si * dfs_nbs_assn cursors Ci * stk.stack_list_assn [] Ki *
    store_assn N paths Pa pe * \<up>(pe = N - (sum_list (map length paths) + length paths)))"
 
-lemma search_step_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> search_step_imp_rule:
   assumes "ph.invar_phase_search ws (seen, cursors, paths)" "r \<in> ph.bfs.bfs_sources"
     "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
     and level: "free_level ph.phase_bfs_state = Some k"
@@ -734,7 +734,7 @@ text \<open>The searches from all roots, i.e.\ the sources of the breadth-first 
 
 definition "search_init = (seen_empty, layered_init M ph.phase_dists, [])"
 
-lemma roots_fold_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> roots_fold_rule:
   assumes "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
     and level: "free_level ph.phase_bfs_state = Some k"
   shows "<front_assn ph.bfs.bfs_sources_set Fn *
@@ -810,7 +810,7 @@ lemma store_empty: "length xs = N \<Longrightarrow> Pa \<mapsto>\<^sub>a xs \<Lo
   unfolding code.store_assn_def
   by (sep_auto intro: ent_ex_postI[where x = xs])
 
-theorem phase_imp_rule:
+theorem \<^marker>\<open>provenance ai_human\<close> phase_imp_rule:
   assumes "length xs = N" "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
   shows "<mate_assn M Mi * dist_any Di * vset_assn left_vertices Li *
           front_any Fc * front_any Fn * seen_any Si * stk.stack_list_assn [] Ki * base_any Bi *

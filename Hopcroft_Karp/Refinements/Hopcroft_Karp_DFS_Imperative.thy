@@ -55,7 +55,7 @@ end
 
 subsection \<open>The program\<close>
 
-locale Hopcroft_Karp_DFS_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_imp_code =
   fixes target_imp :: "'ci \<Rightarrow> 'v::heap \<Rightarrow> bool Heap"
     and nbs_has_imp :: "'ci \<Rightarrow> 'v \<Rightarrow> bool Heap"
     and nbs_current_imp :: "'ci \<Rightarrow> 'v \<Rightarrow> 'v Heap"
@@ -68,7 +68,7 @@ locale Hopcroft_Karp_DFS_imp_code =
     and stack_pop_imp :: "'ki \<Rightarrow> unit Heap"
 begin
 
-partial_function (heap) dfs_loop_imp :: "'ci \<Rightarrow> 'si \<Rightarrow> 'ki \<Rightarrow> bool Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) dfs_loop_imp :: "'ci \<Rightarrow> 'si \<Rightarrow> 'ki \<Rightarrow> bool Heap" where
   "dfs_loop_imp Ci Si Ki = do {
      e \<leftarrow> stack_is_empty_imp Ki;
      if e then return False
@@ -94,7 +94,7 @@ partial_function (heap) dfs_loop_imp :: "'ci \<Rightarrow> 'si \<Rightarrow> 'ki
 text \<open>A search from the root @{term src}, with an empty stack. It returns whether it found a
   target.\<close>
 
-definition "dfs_imp src Ci Si Ki = do {
+definition \<^marker>\<open>provenance ai_human\<close> "dfs_imp src Ci Si Ki = do {
    stack_push_imp Ki src;
    seen_insert_imp src Si;
    dfs_loop_imp Ci Si Ki }"
@@ -107,7 +107,7 @@ text \<open>The iterators and the target test are specified relative to the cont
   @{term ctx_assn}, for the vertices of the graph, which are the only vertices that the search
   visits. The capacity of the stack must be at least the number of vertices.\<close>
 
-locale Hopcroft_Karp_DFS_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_DFS_imp =
   Hopcroft_Karp_DFS mate_K nil mate_invar mate_matching mate_get G L R dist_lookup M nbs_invar
     nbs_abstract nbs_current nbs_has nbs_iterated nbs_remaining nbs_move K seen_invar seen_abstract
     seen_empty seen_insert seen_delete seen_isin U dists +
@@ -172,7 +172,7 @@ lemmas stack_list_rules =
   stk.stack_is_empty_list_rule stk.stack_top_list_rule stk.stack_push_list_rule
   stk.stack_pop_list_rule
 
-lemma dfs_loop_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> dfs_loop_imp_rule:
   assumes "Hopcroft_Karp_DFS_dom s" "skel.invar_1 s" "skel.invar_cursors s" "skel.invar_seen_stack s"
     "set (it_stack s) \<subseteq> L \<union> R"
   shows "<ctx_assn Ci * dfs_state_assn s Ci Si Ki> code.dfs_loop_imp Ci Si Ki
@@ -314,7 +314,7 @@ text \<open>A search from a root that is not seen yet, with an empty stack, betw
   to a target on top, or is empty if there is none; this is the path of
   @{const Hopcroft_Karp_DFS_run}.\<close>
 
-lemma dfs_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> dfs_imp_rule:
   assumes "invar_search seen cursors" "src \<in> L \<union> R" "src \<notin> seen_abstract seen"
   defines "s \<equiv> Hopcroft_Karp_DFS (initial_state src seen cursors)"
   shows "<ctx_assn Ci * nbs_assn cursors Ci * seen_assn seen Si * stk.stack_list_assn [] Ki>

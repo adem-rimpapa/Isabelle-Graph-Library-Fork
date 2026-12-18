@@ -32,7 +32,7 @@ text \<open>The iterators of @{locale Layered_Cursors}, refined to Imperative HO
 
 subsection \<open>Admissibility on stored distances\<close>
 
-definition adm_code :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
+definition \<^marker>\<open>provenance ai_human\<close> adm_code :: "nat \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool" where
   "adm_code dinf x y = (x \<noteq> dinf \<and> y = Suc x)"
 
 lemma adm_code_iff:
@@ -43,7 +43,7 @@ lemma adm_code_iff:
 
 subsection \<open>The programs\<close>
 
-locale Layered_Cursors_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Layered_Cursors_imp_code =
   fixes nil :: "'v::heap" and dinf :: nat
     and mate_get_imp :: "'mi \<Rightarrow> 'v \<Rightarrow> 'v Heap"
     and dist_get_imp :: "'di \<Rightarrow> 'v \<Rightarrow> nat Heap"
@@ -62,7 +62,7 @@ begin
 
 text \<open>Skipping the inadmissible neighbours of @{term v}, whose stored distance is @{term x}.\<close>
 
-partial_function (heap) skip_loop_imp :: "'di \<Rightarrow> 'bi \<Rightarrow> 'v \<Rightarrow> nat \<Rightarrow> unit Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) skip_loop_imp :: "'di \<Rightarrow> 'bi \<Rightarrow> 'v \<Rightarrow> nat \<Rightarrow> unit Heap" where
   "skip_loop_imp Di Bi v x = do {
      b \<leftarrow> base_has_imp Bi v;
      if b then do {
@@ -72,12 +72,12 @@ partial_function (heap) skip_loop_imp :: "'di \<Rightarrow> 'bi \<Rightarrow> 'v
        else do { base_move_imp Bi v; skip_loop_imp Di Bi v x } }
      else return () }"
 
-definition "skip_imp Di Bi v = do { x \<leftarrow> dist_get_imp Di v; skip_loop_imp Di Bi v x }"
+definition \<^marker>\<open>provenance ai_human\<close> "skip_imp Di Bi v = do { x \<leftarrow> dist_get_imp Di v; skip_loop_imp Di Bi v x }"
 
 text \<open>The operations of the iterators. A right vertex iterates its mate if the edge to it is
   admissible and the vertex is not done yet.\<close>
 
-definition "lc_has_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
+definition \<^marker>\<open>provenance ai_human\<close> "lc_has_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
    l \<leftarrow> vset_isin_imp Li v;
    if l then base_has_imp Bi v
    else do {
@@ -89,11 +89,11 @@ definition "lc_has_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
        if adm_code dinf x y then do { d \<leftarrow> done_isin_imp Doi v; return (\<not> d) }
        else return False } } })"
 
-definition "lc_current_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
+definition \<^marker>\<open>provenance ai_human\<close> "lc_current_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
    l \<leftarrow> vset_isin_imp Li v;
    if l then base_current_imp Bi v else mate_get_imp Mi v })"
 
-definition "lc_move_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
+definition \<^marker>\<open>provenance ai_human\<close> "lc_move_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
    l \<leftarrow> vset_isin_imp Li v;
    if l then do {
      b \<leftarrow> base_has_imp Bi v;
@@ -103,13 +103,13 @@ definition "lc_move_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
 text \<open>The target test of the depth-first search, on the same handles: a free vertex that is not
   at distance \<open>0\<close>, i.e.\ not a root.\<close>
 
-definition "lc_target_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
+definition \<^marker>\<open>provenance ai_human\<close> "lc_target_imp = (\<lambda>(Mi, Di, Li, Bi, Doi) v. do {
    m \<leftarrow> mate_get_imp Mi v;
    if m = nil then do { x \<leftarrow> dist_get_imp Di v; return (x \<noteq> 0) } else return False })"
 
 text \<open>Building the iterators for a phase.\<close>
 
-definition "lc_init_imp = (\<lambda>(Mi, Di, Li, Bi, Doi). do {
+definition \<^marker>\<open>provenance ai_human\<close> "lc_init_imp = (\<lambda>(Mi, Di, Li, Bi, Doi). do {
    base_reset_imp Bi;
    it_fold_imp left_it_init left_it_has_next left_it_next Li (\<lambda>v _. skip_imp Di Bi v) ();
    done_clear_imp Doi })"
@@ -128,7 +128,7 @@ text \<open>The iterators of @{locale Layered_Cursors} for the left vertices @{t
   mate of a matched vertex is again in @{term V}, and so are the neighbours of a left vertex.
   The initial base cursors @{term base_init} are restored in place by @{term base_reset_imp}.\<close>
 
-locale Layered_Cursors_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Layered_Cursors_imp =
   Layered_Cursors base_invar base_abstract base_current base_has base_iterated base_remaining
     base_move K done_invar done_abstract done_empty done_insert done_delete done_isin mate_get nil
     dist_lookup "vset_isin left_vertices" +
@@ -234,7 +234,7 @@ lemma adm_code_adm:
 
 subsection \<open>Skipping\<close>
 
-lemma skip_loop_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> skip_loop_imp_rule:
   assumes "base_invar C" "v \<in> K" "finite (base_remaining C v)" "base_remaining C v \<subseteq> V"
     "dist_dec dinf x = dist_lookup dm v" "v \<in> V"
   shows "<dist_assn dm Di * base_assn C Bi> code.skip_loop_imp Di Bi v x
@@ -291,7 +291,7 @@ proof(induction "card (base_remaining C v)" arbitrary: C rule: less_induct)
   qed
 qed
 
-lemma skip_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> skip_imp_rule:
   assumes "base_invar C" "v \<in> V" "finite (base_remaining C v)" "base_remaining C v \<subseteq> V"
   shows "<dist_assn dm Di * base_assn C Bi> code.skip_imp Di Bi v
          <\<lambda>_. dist_assn dm Di * base_assn (skip dm v C) Bi>"
@@ -301,7 +301,7 @@ lemma skip_imp_rule:
 
 subsection \<open>The operations\<close>
 
-lemma lc_has_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_has_imp_rule:
   assumes "lc_invar C" "lc_for C" "v \<in> V"
   shows "<ctx_assn Mi Di Li * lc_assn C (Mi, Di, Li, Bi, Doi)> code.lc_has_imp (Mi, Di, Li, Bi, Doi) v
          <\<lambda>r. ctx_assn Mi Di Li * lc_assn C (Mi, Di, Li, Bi, Doi) * \<up>(r = lc_has C v)>"
@@ -344,7 +344,7 @@ proof-
   qed
 qed
 
-lemma lc_current_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_current_imp_rule:
   assumes "lc_invar C" "lc_for C" "v \<in> V" "lc_remaining C v \<noteq> {}"
   shows "<ctx_assn Mi Di Li * lc_assn C (Mi, Di, Li, Bi, Doi)> code.lc_current_imp (Mi, Di, Li, Bi, Doi) v
          <\<lambda>r. ctx_assn Mi Di Li * lc_assn C (Mi, Di, Li, Bi, Doi) * \<up>(r = lc_current C v)>"
@@ -375,7 +375,7 @@ proof-
   qed
 qed
 
-lemma lc_move_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_move_imp_rule:
   assumes "lc_invar C" "lc_for C" "v \<in> V" "lc_remaining C v \<noteq> {}"
   shows "<ctx_assn Mi Di Li * lc_assn C (Mi, Di, Li, Bi, Doi)> code.lc_move_imp (Mi, Di, Li, Bi, Doi) v
          <\<lambda>_. ctx_assn Mi Di Li * lc_assn (lc_move C v) (Mi, Di, Li, Bi, Doi)>"
@@ -446,7 +446,7 @@ subsection \<open>The target test\<close>
 lemma dist_dec_zero: "dinf \<noteq> 0 \<Longrightarrow> dist_dec dinf x = 0 \<longleftrightarrow> x = 0"
   by (simp add: dist_dec_def zero_enat_def)
 
-lemma lc_target_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_target_imp_rule:
   assumes "v \<in> V" "dinf \<noteq> 0"
   shows "<ctx_assn Mi Di Li> code.lc_target_imp (Mi, Di, Li, Bi, Doi) v
          <\<lambda>r. ctx_assn Mi Di Li * \<up>(r \<longleftrightarrow> mate_get M v = nil \<and> dist_lookup dm v \<noteq> 0)>"
@@ -512,7 +512,7 @@ proof(cases "skip_inv C")
     by (sep_auto heap: skip_imp_rule[OF _ assms(1) fin subV] simp: skip_inv_def)
 qed sep_auto
 
-lemma lc_init_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_init_imp_rule:
   assumes "base_invar B" "done_invar D"
   shows "<ctx_assn Mi Di Li * base_assn B Bi * done_assn D Doi> code.lc_init_imp (Mi, Di, Li, Bi, Doi)
          <\<lambda>_. ctx_assn Mi Di Li * lc_assn (lc_init lc_base_init M dm) (Mi, Di, Li, Bi, Doi)>"
@@ -554,7 +554,7 @@ qed
 text \<open>The iterators built for the phase are iterators of the phase, over the layered graph of
   @{term dm} (@{thm [source] lc_init_props}).\<close>
 
-lemma lc_init_props_imp:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_init_props_imp:
   "lc_invar (lc_init lc_base_init M dm)" "lc_for (lc_init lc_base_init M dm)"
   "\<And>v. lc_abstract (lc_init lc_base_init M dm) v =
      (if vset_isin left_vertices v then {r \<in> base_abstract base_init v. adm dm v r}

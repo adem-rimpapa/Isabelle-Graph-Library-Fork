@@ -45,7 +45,7 @@ text \<open>The data structures:
   the specification; the left vertices @{term left_vertices}; the neighbourhoods @{term adj} and
   @{term base_init}; and the map @{term dist_init} with all distances \<open>\<infinity>\<close>.\<close>
 
-locale Hopcroft_Karp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp =
   aug: matching_augmentation where K = mate_K and buddy_invar = buddy_invar
     and buddy_upd = buddy_upd and buddy_get = mate_get and buddy_empty = mate_empty
     and nil = nil +
@@ -139,7 +139,7 @@ subsection \<open>The algorithm\<close>
 text \<open>The iterators over the layered graph. The left vertices are told apart by a membership test
   in @{term left_vertices}.\<close>
 
-sublocale lcs: Layered_Cursors base_invar base_abstract base_current base_has base_iterated
+sublocale \<^marker>\<open>provenance ai_human\<close> lcs: Layered_Cursors base_invar base_abstract base_current base_has base_iterated
   base_remaining base_move K done_invar done_abstract done_empty done_insert done_delete done_isin
   mate_get nil dist_lookup "vset_isin left_vertices"
   by unfold_locales
@@ -147,21 +147,21 @@ sublocale lcs: Layered_Cursors base_invar base_abstract base_current base_has ba
 text \<open>The sub-procedure of the phase: the iterators for a matching and a map of distances. The
   cursors of the left vertices are normalised by a fold over the left vertices.\<close>
 
-definition "layered_init M dm =
+definition \<^marker>\<open>provenance ai_human\<close> "layered_init M dm =
   lcs.lc_init (vset_iterate_cur (\<lambda>C v. lcs.skip dm v C) base_init left_vertices) M dm"
 
 text \<open>The phase, as a function of the matching.\<close>
 
-definition "hk_phase M =
+definition \<^marker>\<open>provenance ai_human\<close> "hk_phase M =
   Hopcroft_Karp_Phase.Hopcroft_Karp_Phase_run_impl adj_fold dist_upd dist_lookup nil
     mate_get front_empty front_push front_is_empty front_iterate_rs front_iterate_dm
     front_iterate_ls vset_iterate_src adj left_vertices M dist_init lcs.lc_current lcs.lc_has
     lcs.lc_move seen_empty seen_insert seen_isin (layered_init M) front_iterate_search"
 
-sublocale loop: Hopcroft_Karp_Loop G L R mate_empty aug.augment_impl "aug.invar_matching G"
+sublocale \<^marker>\<open>provenance ai_human\<close> loop: Hopcroft_Karp_Loop G L R mate_empty aug.augment_impl "aug.invar_matching G"
   "aug.\<M>" hk_phase .
 
-abbreviation "Hopcroft_Karp_run \<equiv> loop.Hopcroft_Karp_Loop_run_impl"
+abbreviation \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_run \<equiv> loop.Hopcroft_Karp_Loop_run_impl"
 
 subsection \<open>Input conditions\<close>
 
@@ -187,7 +187,7 @@ text \<open>The proofs assume the input conditions and the contracts of the oper
   of the folds, as in @{locale Hopcroft_Karp_Phase_thms}, together with the contract of the
   fold that normalises the cursors.\<close>
 
-locale Hopcroft_Karp_thms = Hopcroft_Karp +
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_thms = Hopcroft_Karp +
   assumes Hopcroft_Karp_axiom: Hopcroft_Karp_axiom
   and front_empty: "front_invar front_empty" "front_set front_empty = {}"
   and front_push:
@@ -326,7 +326,7 @@ lemma layered_init_abstract:
                  Hopcroft_Karp_Layered.layered_graph_of_def[OF layered_inst]
                  Hopcroft_Karp_Layered.free_vertex_def[OF layered_inst])
 
-lemma layered_init_contract:
+lemma \<^marker>\<open>provenance ai_human\<close> layered_init_contract:
   assumes "aug.invar_matching G M"
   shows "lcs.lc_invar (layered_init M dm)"
     "\<And>v. v \<in> K \<Longrightarrow> lcs.lc_iterated (layered_init M dm) v = {}"
@@ -341,7 +341,7 @@ subsubsection \<open>The phase\<close>
 text \<open>For every matching that satisfies the invariant, the assumptions of the proofs of the phase
   hold.\<close>
 
-lemma phase_thms:
+lemma \<^marker>\<open>provenance ai_human\<close> phase_thms:
   assumes "aug.invar_matching G M"
   shows "Hopcroft_Karp_Phase_thms adj_invar adj_abstract adj_K adj_fold dist_K dist_invar
     dist_upd dist_lookup mate_K nil aug.invar_matching aug.\<M> mate_get front_U front_invar
@@ -425,7 +425,7 @@ lemma loop_axiom: "loop.Hopcroft_Karp_Loop_axiom"
   using axiom_props(1,2) finite_left
   by (simp add: loop.Hopcroft_Karp_Loop_axiom_def)
 
-sublocale loop: Hopcroft_Karp_Loop_thms G L R mate_empty aug.augment_impl
+sublocale \<^marker>\<open>provenance ai_human\<close> loop: Hopcroft_Karp_Loop_thms G L R mate_empty aug.augment_impl
   "aug.invar_matching G" "aug.\<M>" hk_phase
   by unfold_locales
      (auto simp: loop_matching loop_empty_matching loop_axiom aug.empty_matching_props(2)
@@ -438,7 +438,7 @@ subsubsection \<open>Final correctness\<close>
 text \<open>The algorithm computes a maximum cardinality matching, represented by a mate map that
   satisfies the invariant.\<close>
 
-theorem Hopcroft_Karp_correct:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_correct:
   "max_card_matching G (aug.\<M> (current_matching Hopcroft_Karp_run))"
   "aug.invar_matching G (current_matching Hopcroft_Karp_run)"
   using loop.Hopcroft_Karp_Loop_correct_1 loop.Hopcroft_Karp_Loop_correct_2
@@ -447,7 +447,7 @@ theorem Hopcroft_Karp_correct:
 text \<open>The number of phases is at most \<open>2 * \<surd>n\<close>, for the \<open>n\<close> vertices of the two sides
   (@{thm loop.Hopcroft_Karp_Loop_phases_sides}).\<close>
 
-theorem Hopcroft_Karp_phases:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_phases:
   "phases Hopcroft_Karp_run \<le> 2 * floor_sqrt (card (L \<union> R))"
   using loop.Hopcroft_Karp_Loop_phases_sides
   by (simp add: loop.Hopcroft_Karp_Loop_run_impl_same)

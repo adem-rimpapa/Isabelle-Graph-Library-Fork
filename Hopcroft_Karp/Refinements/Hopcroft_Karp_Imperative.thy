@@ -23,7 +23,7 @@ text \<open>The imperative counterpart of @{locale Hopcroft_Karp}: the imperativ
 
 subsection \<open>The programs\<close>
 
-locale Hopcroft_Karp_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_imp_code =
   Hopcroft_Karp_Phase_imp_code nil dinf mate_get_imp dist_get_imp dist_upd_imp adj_fold_imp
     front_clear_imp front_push_imp front_is_empty_imp front_it_init front_it_has_next
     front_it_next left_it_init left_it_has_next left_it_next vset_isin_imp base_has_imp
@@ -42,7 +42,7 @@ begin
 text \<open>The augmentation along the path in the store from position @{term i} on. It returns the
   position after the separator.\<close>
 
-partial_function (heap) augment_path_imp :: "'mi \<Rightarrow> 'v array \<Rightarrow> nat \<Rightarrow> nat Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) augment_path_imp :: "'mi \<Rightarrow> 'v array \<Rightarrow> nat \<Rightarrow> nat Heap" where
   "augment_path_imp Mi Pa i = do {
      u \<leftarrow> Array.nth Pa i;
      if u = nil then return (Suc i)
@@ -52,11 +52,11 @@ partial_function (heap) augment_path_imp :: "'mi \<Rightarrow> 'v array \<Righta
        mate_upd_imp Mi v u;
        augment_path_imp Mi Pa (Suc (Suc i)) } }"
 
-definition "paths_is_empty_imp Pa pe = do { n \<leftarrow> Array.len Pa; return (pe = n) }"
+definition \<^marker>\<open>provenance ai_human\<close> "paths_is_empty_imp Pa pe = do { n \<leftarrow> Array.len Pa; return (pe = n) }"
 
 text \<open>The top loop, with the phase for the given data structures.\<close>
 
-sublocale loop: Hopcroft_Karp_Loop_imp_code
+sublocale \<^marker>\<open>provenance ai_human\<close> loop: Hopcroft_Karp_Loop_imp_code
   "\<lambda>Mi. phase_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa" "paths_is_empty_imp Pa"
   "\<lambda>Mi. augment_path_imp Mi Pa"
   for Di Li Fc Fn Si Ki Bi Doi Pa .
@@ -64,7 +64,7 @@ sublocale loop: Hopcroft_Karp_Loop_imp_code
 text \<open>The algorithm. The mate map @{term Mi} holds the empty matching initially, and the maximum
   matching at the end. It returns the number of phases.\<close>
 
-definition "hopcroft_karp_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa =
+definition \<^marker>\<open>provenance ai_human\<close> "hopcroft_karp_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa =
   loop.hk_run_imp Di Li Fc Fn Si Ki Bi Doi Pa Mi"
 
 end
@@ -77,7 +77,7 @@ text \<open>The proof locale extends the proofs locale of the functional algorit
   map (@{locale matching_augmentation_imp}). The assumptions are those of the phase without the
   matching, which changes from phase to phase.\<close>
 
-locale Hopcroft_Karp_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_imp =
   Hopcroft_Karp_thms where nil = nil +
   mate_imp: matching_augmentation_imp where K = mate_K and buddy_invar = buddy_invar
     and buddy_upd = buddy_upd and buddy_get = mate_get and buddy_empty = mate_empty and nil = nil
@@ -188,7 +188,7 @@ abbreviation "store_assn \<equiv> code.store_assn"
 text \<open>The phase for a matching that satisfies the invariant, by the phase of
   @{locale Hopcroft_Karp_Phase_imp} for this matching.\<close>
 
-lemma phase_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> phase_imp_rule:
   assumes M: "aug.invar_matching G M"
     and "length xs = N" "card (L \<union> R) + card (L \<union> R) div 2 \<le> N"
   shows "<mate_assn M Mi * dist_any Di * vset_assn left_vertices Li *
@@ -232,7 +232,7 @@ qed
 
 text \<open>The augmentation along a path of even length in the store, followed by the separator.\<close>
 
-lemma augment_path_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> augment_path_imp_rule:
   "\<lbrakk>buddy_invar M; even (length p); set p \<subseteq> mate_K; drop i xs = p @ nil # ys\<rbrakk> \<Longrightarrow>
    <mate_assn M Mi * Pa \<mapsto>\<^sub>a xs> code.augment_path_imp Mi Pa i
    <\<lambda>i'. mate_assn (aug.augment_impl M p) Mi * Pa \<mapsto>\<^sub>a xs * \<up>(i' = i + length p + 1)>"
@@ -363,14 +363,14 @@ lemma phase_work_rule:
   unfolding work_assn_def paths_assn_def data_assn_def store_any_def
   by (sep_auto heap: phase_imp_rule[OF assms(1) _ N])
 
-lemma paths_is_empty_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> paths_is_empty_rule:
   "<paths_assn N Di Li Fc Fn Si Ki Bi Doi Pa ps pe> code.paths_is_empty_imp Pa pe
    <\<lambda>r. paths_assn N Di Li Fc Fn Si Ki Bi Doi Pa ps pe * \<up>(r \<longleftrightarrow> ps = [])>"
   unfolding paths_assn_def code.store_assn_def
     code.paths_is_empty_imp_def
   by (sep_auto dest: store_empty_iff)
 
-lemma augment_first_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> augment_first_rule:
   assumes "aug.invar_matching G M" "graph_augmenting_path G (aug.\<M> M) p"
   shows "<mate_assn M Mi * paths_assn N Di Li Fc Fn Si Ki Bi Doi Pa (p # ps) pe>
          code.augment_path_imp Mi Pa pe
@@ -404,7 +404,7 @@ text \<open>The imperative algorithm computes the matching and the number of pha
   a path store of at least \<open>\<lfloor>3/2 \<cdot> card (L \<union> R)\<rfloor>\<close> entries, with arbitrary content. The
   proof interprets the imperative top loop with the rules above.\<close>
 
-theorem hopcroft_karp_imp_rule:
+theorem \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_imp_rule:
   assumes N: "card (L \<union> R) + card (L \<union> R) div 2 \<le> N" and xs: "length xs = N"
   shows "<mate_assn mate_empty Mi * data_assn Di Li Fc Fn Si Ki Bi Doi * Pa \<mapsto>\<^sub>a xs>
          code.hopcroft_karp_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa
@@ -445,7 +445,7 @@ text \<open>The imperative algorithm computes a maximum cardinality matching of 
   returns the number of phases, which is at most \<open>2 * \<surd>n\<close> for the \<open>n\<close> vertices of the two
   sides (@{thm Hopcroft_Karp_phases}).\<close>
 
-theorem hopcroft_karp_imp_correct:
+theorem \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_imp_correct:
   assumes "card (L \<union> R) + card (L \<union> R) div 2 \<le> N" "length xs = N"
   shows "<mate_assn mate_empty Mi * data_assn Di Li Fc Fn Si Ki Bi Doi * Pa \<mapsto>\<^sub>a xs>
          code.hopcroft_karp_imp Mi Di Li Fc Fn Si Ki Bi Doi Pa

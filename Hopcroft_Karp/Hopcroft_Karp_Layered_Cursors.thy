@@ -39,7 +39,7 @@ text \<open>The base cursors must be independent of each other (@{locale indexed
   vertex must not break this. This holds e.g.\ for a CSR, where the current element of a vertex
   only depends on its own cursor.\<close>
 
-locale Layered_Cursors =
+locale \<^marker>\<open>provenance ai_human\<close> Layered_Cursors =
   base: indexed_set_cursor_independent where idx_invar = base_invar and idx_abstract = base_abstract
     and idx_current = base_current and idx_has = base_has and idx_iterated = base_iterated
     and idx_remaining = base_remaining and idx_move = base_move and K = K +
@@ -68,17 +68,17 @@ begin
 
 subsection \<open>Skipping inadmissible neighbours\<close>
 
-definition "adm dm v r = (dist_lookup dm v \<noteq> \<infinity> \<and> dist_lookup dm r = dist_lookup dm v + 1)"
+definition \<^marker>\<open>provenance ai_human\<close> "adm dm v r = (dist_lookup dm v \<noteq> \<infinity> \<and> dist_lookup dm r = dist_lookup dm v + 1)"
 
-definition "right_adm M dm v = (mate_get M v \<noteq> nil \<and> adm dm v (mate_get M v))"
+definition \<^marker>\<open>provenance ai_human\<close> "right_adm M dm v = (mate_get M v \<noteq> nil \<and> adm dm v (mate_get M v))"
 
-partial_function (tailrec) skip :: "'dmap \<Rightarrow> 'v \<Rightarrow> 'cur \<Rightarrow> 'cur" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (tailrec) skip :: "'dmap \<Rightarrow> 'v \<Rightarrow> 'cur \<Rightarrow> 'cur" where
   "skip dm v C =
      (if base_has C v \<and> \<not> adm dm v (base_current C v) then skip dm v (base_move C v) else C)"
 
 text \<open>What skipping preserves, and that it normalises the cursor.\<close>
 
-definition "skip_ok dm v C C' =
+definition \<^marker>\<open>provenance ai_human\<close> "skip_ok dm v C C' =
   (base_invar C' \<and> (\<forall>j. base_abstract C' j = base_abstract C j) \<and>
    base_remaining C' v \<subseteq> base_remaining C v \<and>
    {r \<in> base_remaining C' v. adm dm v r} = {r \<in> base_remaining C v. adm dm v r} \<and>
@@ -134,7 +134,7 @@ lemma skip_ok_step:
   unfolding skip_ok_def
   by auto
 
-lemma skip_ok:
+lemma \<^marker>\<open>provenance ai_human\<close> skip_ok:
   assumes "base_invar C" "v \<in> K" "finite (base_remaining C v)"
   shows "skip_ok dm v C (skip dm v C)"
   using assms
@@ -224,33 +224,33 @@ qed
 
 subsection \<open>The iterators\<close>
 
-definition "lc_invar (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_invar (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) =
   (base_invar (lc_base C) \<and> done_invar (lc_done C) \<and>
    (\<forall>v\<in>K. is_left v \<longrightarrow> finite (base_abstract (lc_base C) v) \<and>
       (base_has (lc_base C) v \<longrightarrow> adm (lc_dists C) v (base_current (lc_base C) v))))"
 
-definition "lc_abstract (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_abstract (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then {r \<in> base_abstract (lc_base C) v. adm (lc_dists C) v r}
    else if right_adm (lc_mate C) (lc_dists C) v then {mate_get (lc_mate C) v} else {})"
 
-definition "lc_iterated (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_iterated (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then {r \<in> base_iterated (lc_base C) v. adm (lc_dists C) v r}
    else if right_adm (lc_mate C) (lc_dists C) v \<and> v \<in> done_abstract (lc_done C)
    then {mate_get (lc_mate C) v} else {})"
 
-definition "lc_remaining (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_remaining (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then {r \<in> base_remaining (lc_base C) v. adm (lc_dists C) v r}
    else if right_adm (lc_mate C) (lc_dists C) v \<and> v \<notin> done_abstract (lc_done C)
    then {mate_get (lc_mate C) v} else {})"
 
-definition "lc_has (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_has (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then base_has (lc_base C) v
    else right_adm (lc_mate C) (lc_dists C) v \<and> \<not> done_isin (lc_done C) v)"
 
-definition "lc_current (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_current (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then base_current (lc_base C) v else mate_get (lc_mate C) v)"
 
-definition "lc_move (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
+definition \<^marker>\<open>provenance ai_human\<close> "lc_move (C::('mate, 'dmap, 'cur, 'dset) Layered_Cursors_state) v =
   (if is_left v then
      (if base_has (lc_base C) v
       then C \<lparr>lc_base := skip (lc_dists C) v (base_move (lc_base C) v)\<rparr> else C)
@@ -261,7 +261,7 @@ text \<open>The iterators are built for a matching and a map of distances from b
   @{term skip} over the left vertices, which the caller performs with a fold over its set of
   left vertices (lemma \<open>lc_init_props\<close>).\<close>
 
-definition "lc_init B M dm = \<lparr>lc_mate = M, lc_dists = dm, lc_base = B, lc_done = done_empty\<rparr>"
+definition \<^marker>\<open>provenance ai_human\<close> "lc_init B M dm = \<lparr>lc_mate = M, lc_dists = dm, lc_base = B, lc_done = done_empty\<rparr>"
 
 lemma lc_invarD:
   assumes "lc_invar C"
@@ -410,7 +410,7 @@ lemma lc_idx_move_iterated_other:
     done_set.fixed_univ_set_insert(2)[where S = "lc_done C" and x = i]
   by (cases "is_left i") (auto simp: lc_move_def lc_iterated_def lc_invarD(2))
 
-sublocale lc: indexed_set_cursor lc_invar lc_abstract K lc_current lc_has lc_iterated lc_remaining
+sublocale \<^marker>\<open>provenance ai_human\<close> lc: indexed_set_cursor lc_invar lc_abstract K lc_current lc_has lc_iterated lc_remaining
   lc_move
   by unfold_locales
     (fact lc_idx_partition_disjoint, fact lc_idx_partition_union, fact lc_idx_has,
@@ -423,7 +423,7 @@ subsection \<open>Building the iterators\<close>
 text \<open>The iterators built from fresh base cursors, normalised by a fold of @{term skip} over a
   list of vertices that contains all left vertices.\<close>
 
-lemma lc_init_props:
+lemma \<^marker>\<open>provenance ai_human\<close> lc_init_props:
   fixes dm
   assumes "base_invar base_init" "\<forall>v\<in>K. finite (base_abstract base_init v)"
     "set lefts \<subseteq> K" "\<forall>v\<in>K. is_left v \<longrightarrow> v \<in> set lefts"

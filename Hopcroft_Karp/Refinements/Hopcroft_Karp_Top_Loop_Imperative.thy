@@ -25,7 +25,7 @@ text \<open>The imperative counterpart of @{locale Hopcroft_Karp_Loop}. As the f
 
 subsection \<open>The programs\<close>
 
-locale Hopcroft_Karp_Loop_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_imp_code =
   fixes phase_imp :: "'mi \<Rightarrow> 'ips Heap"
     and paths_is_empty_imp :: "'ips \<Rightarrow> bool Heap"
     and augment_first_imp :: "'mi \<Rightarrow> 'ips \<Rightarrow> 'ips Heap"
@@ -33,7 +33,7 @@ begin
 
 text \<open>The augmentation along all paths of the store.\<close>
 
-partial_function (heap) augment_all_imp :: "'mi \<Rightarrow> 'ips \<Rightarrow> 'ips Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) augment_all_imp :: "'mi \<Rightarrow> 'ips \<Rightarrow> 'ips Heap" where
   "augment_all_imp Mi Psi =
      do { e \<leftarrow> paths_is_empty_imp Psi;
           if e then return Psi
@@ -42,7 +42,7 @@ partial_function (heap) augment_all_imp :: "'mi \<Rightarrow> 'ips \<Rightarrow>
 
 text \<open>The loop, with the number @{term c} of the phases so far.\<close>
 
-partial_function (heap) hk_loop_imp :: "'mi \<Rightarrow> nat \<Rightarrow> nat Heap" where
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) hk_loop_imp :: "'mi \<Rightarrow> nat \<Rightarrow> nat Heap" where
   "hk_loop_imp Mi c =
      do { Psi \<leftarrow> phase_imp Mi;
           e \<leftarrow> paths_is_empty_imp Psi;
@@ -50,7 +50,7 @@ partial_function (heap) hk_loop_imp :: "'mi \<Rightarrow> nat \<Rightarrow> nat 
           else do { augment_all_imp Mi Psi;
                     hk_loop_imp Mi (Suc c) } }"
 
-definition "hk_run_imp Mi = hk_loop_imp Mi 0"
+definition \<^marker>\<open>provenance ai_human\<close> "hk_run_imp Mi = hk_loop_imp Mi 0"
 
 end
 
@@ -60,7 +60,7 @@ text \<open>The phase is specified as the functional phase, for every matching t
   invariant, and the augmentation along the first path as the functional augmentation, for every
   augmenting path.\<close>
 
-locale Hopcroft_Karp_Loop_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_imp =
   Hopcroft_Karp_Loop_thms + Hopcroft_Karp_Loop_imp_code +
   fixes matching_assn and work_assn and paths_assn
   assumes phase_imp_rule:
@@ -79,7 +79,7 @@ begin
 
 subsubsection \<open>The augmentation along all paths of a phase\<close>
 
-lemma augment_all_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> augment_all_imp_rule:
   assumes "matching_invar M" "\<forall>p\<in>set ps. graph_augmenting_path G (matching_abstract M) p"
     "sorted_wrt (\<lambda>p q. set p \<inter> set q = {}) ps"
   shows "<matching_assn M Mi * paths_assn ps Psi> augment_all_imp Mi Psi
@@ -117,7 +117,7 @@ qed
 
 subsubsection \<open>The loop\<close>
 
-lemma hk_loop_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> hk_loop_imp_rule:
   assumes "Hopcroft_Karp_Loop_dom s" "invar_matching s"
   shows "<work_assn * matching_assn (current_matching s) Mi> hk_loop_imp Mi (phases s)
          <\<lambda>c. work_assn * matching_assn (current_matching (Hopcroft_Karp_Loop s)) Mi *
@@ -177,7 +177,7 @@ qed
 
 subsubsection \<open>Final correctness\<close>
 
-theorem hk_run_imp_rule:
+theorem \<^marker>\<open>provenance ai_human\<close> hk_run_imp_rule:
   "<work_assn * matching_assn empty_matching Mi> hk_run_imp Mi
    <\<lambda>c. work_assn * matching_assn (current_matching Hopcroft_Karp_Loop_run) Mi *
         \<up>(c = phases Hopcroft_Karp_Loop_run)>"
@@ -186,7 +186,7 @@ theorem hk_run_imp_rule:
 
 text \<open>The imperative loop computes a maximum cardinality matching.\<close>
 
-theorem hk_run_imp_correct:
+theorem \<^marker>\<open>provenance ai_human\<close> hk_run_imp_correct:
   "<work_assn * matching_assn empty_matching Mi> hk_run_imp Mi
    <\<lambda>c. \<exists>\<^sub>AM. work_assn * matching_assn M Mi *
               \<up>(matching_invar M \<and> max_card_matching G (matching_abstract M))>"

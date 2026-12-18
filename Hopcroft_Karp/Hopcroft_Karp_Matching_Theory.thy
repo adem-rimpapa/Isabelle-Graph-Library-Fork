@@ -591,7 +591,7 @@ text \<open>The Hopcroft-Karp lemma. Let @{term P} be a list of vertex-disjoint 
   @{term "length P + 1"} disjoint augmenting paths w.r.t.\ @{term M}. Counting their edges gives
   the bound.\<close>
 
-theorem Hopcroft_Karp_lemma:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_lemma:
   assumes "graph_invar G" "graph_matching G M"
     "\<And>p. p \<in> set P \<Longrightarrow> graph_augmenting_path G M p"
     "sorted_wrt (\<lambda>p q. set p \<inter> set q = {}) P"

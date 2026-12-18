@@ -19,11 +19,9 @@ text \<open>The loop repeats phases until a phase returns no path. Each phase re
   premises of the bound on the number of phases (@{text Hopcroft_Karp_Loop_phases}), which
   follows from the matching theory of @{theory Hopcroft_Karp.Hopcroft_Karp_Matching_Theory}.\<close>
 
-provenance ai_human
-
 subsection \<open>The program state\<close>
 
-record 'matching Hopcroft_Karp_Loop_state =
+record \<^marker>\<open>provenance ai_human\<close> 'matching Hopcroft_Karp_Loop_state =
   current_matching :: 'matching
   phases :: nat
 
@@ -36,11 +34,9 @@ named_theorems invar_props_intros
 named_theorems invar_props_elims
 named_theorems invar_holds_intros
 
-provenance ai
-
 subsection \<open>The loop\<close>
 
-locale Hopcroft_Karp_Loop =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop =
   fixes G :: "'v set set" and L :: "'v set" and R :: "'v set"
     and empty_matching :: 'matching
     and augment :: "'matching \<Rightarrow> 'v list \<Rightarrow> 'matching"
@@ -49,7 +45,7 @@ locale Hopcroft_Karp_Loop =
     and phase :: "'matching \<Rightarrow> 'v list list"
 begin
 
-function (domintros) Hopcroft_Karp_Loop ::
+function \<^marker>\<open>provenance ai_human\<close> (domintros) Hopcroft_Karp_Loop ::
   "'matching Hopcroft_Karp_Loop_state \<Rightarrow> 'matching Hopcroft_Karp_Loop_state" where
   "Hopcroft_Karp_Loop state =
      (if phase (current_matching state) \<noteq> [] then
@@ -60,7 +56,7 @@ function (domintros) Hopcroft_Karp_Loop ::
       else state)"
   by pat_completeness auto
 
-partial_function (tailrec) Hopcroft_Karp_Loop_impl ::
+partial_function \<^marker>\<open>provenance ai_human\<close> (tailrec) Hopcroft_Karp_Loop_impl ::
   "'matching Hopcroft_Karp_Loop_state \<Rightarrow> 'matching Hopcroft_Karp_Loop_state" where
   "Hopcroft_Karp_Loop_impl state =
      (if phase (current_matching state) \<noteq> [] then
@@ -76,11 +72,11 @@ lemma Hopcroft_Karp_Loop_impl_same:
   by (induction rule: Hopcroft_Karp_Loop.pinduct[OF assms])
      (auto simp add: Hopcroft_Karp_Loop_impl.simps Hopcroft_Karp_Loop.psimps)
 
-definition "initial_state = \<lparr>current_matching = empty_matching, phases = 0\<rparr>"
+definition \<^marker>\<open>provenance ai_human\<close> "initial_state = \<lparr>current_matching = empty_matching, phases = 0\<rparr>"
 
-definition "Hopcroft_Karp_Loop_run = Hopcroft_Karp_Loop initial_state"
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_Loop_run = Hopcroft_Karp_Loop initial_state"
 
-definition "Hopcroft_Karp_Loop_run_impl = Hopcroft_Karp_Loop_impl initial_state"
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_Loop_run_impl = Hopcroft_Karp_Loop_impl initial_state"
 
 lemmas [code] = Hopcroft_Karp_Loop_impl.simps initial_state_def
   Hopcroft_Karp_Loop_run_impl_def
@@ -173,7 +169,7 @@ named_theorems termination_intros
 
 text \<open>The contracts of the matching operations and of the phase.\<close>
 
-locale Hopcroft_Karp_Loop_thms = Hopcroft_Karp_Loop +
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_thms = Hopcroft_Karp_Loop +
   assumes matching:
       "\<And>M. matching_invar M \<Longrightarrow> graph_matching G (matching_abstract M)"
       "matching_invar empty_matching"
@@ -421,7 +417,7 @@ lemma Hopcroft_Karp_Loop_impl_to_Hopcroft_Karp_Loop:
   "Hopcroft_Karp_Loop_impl initial_state = Hopcroft_Karp_Loop initial_state"
   by (intro Hopcroft_Karp_Loop_impl_same initial_state_props)
 
-lemma Hopcroft_Karp_Loop_run_impl_same:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_run_impl_same:
   "Hopcroft_Karp_Loop_run_impl = Hopcroft_Karp_Loop_run"
   by (simp add: Hopcroft_Karp_Loop_run_impl_def Hopcroft_Karp_Loop_run_def
                 Hopcroft_Karp_Loop_impl_to_Hopcroft_Karp_Loop)
@@ -430,13 +426,13 @@ subsubsection \<open>Final correctness\<close>
 
 text \<open>The loop computes a maximum cardinality matching.\<close>
 
-theorem Hopcroft_Karp_Loop_correct_1:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_correct_1:
   "max_card_matching G (matching_abstract (current_matching Hopcroft_Karp_Loop_run))"
   unfolding Hopcroft_Karp_Loop_run_def
   by (intro Hopcroft_Karp_Loop_correct_ret_1 invar_matching_holds ret1_holds
             initial_state_props)
 
-theorem Hopcroft_Karp_Loop_correct_2:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_correct_2:
   "matching_invar (current_matching Hopcroft_Karp_Loop_run)"
   using invar_matching_holds[OF initial_state_props(2,1)]
   by (auto simp: Hopcroft_Karp_Loop_run_def elim!: invar_props_elims)
@@ -693,7 +689,7 @@ lemma invar_phase_bound_run:
   by (auto intro!: invar_phase_bound_holds initial_state_props invar_shortest_initial
                    invar_phase_bound_initial simp: max_card_matching_def)
 
-theorem Hopcroft_Karp_Loop_phases:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_phases:
   "phases Hopcroft_Karp_Loop_run \<le> 2 * floor_sqrt (card (Vs G))"
   using invar_phase_bound_run[OF Hopcroft_Karp_Loop_correct_1]
   by (auto simp: invar_phase_bound_def)
@@ -702,7 +698,7 @@ lemma card_Vs_le_sides: "card (Vs G) \<le> card (L \<union> R)"
   using Hopcroft_Karp_Loop_axiom bipartite_vs_subset[of G L R]
   by (auto intro!: card_mono simp: Hopcroft_Karp_Loop_axiom_def)
 
-corollary Hopcroft_Karp_Loop_phases_sides:
+corollary \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Loop_phases_sides:
   "phases Hopcroft_Karp_Loop_run \<le> 2 * floor_sqrt (card (L \<union> R))"
   using Hopcroft_Karp_Loop_phases mono_floor_sqrt'[OF card_Vs_le_sides]
   by linarith

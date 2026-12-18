@@ -58,7 +58,7 @@ text \<open>The phase uses the data structures of the breadth-first search and o
   contracts of the operations on frontiers, so that the definitions locale has no assumptions of
   its own and can be interpreted globally for any instance.\<close>
 
-locale Hopcroft_Karp_Phase =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase =
   bfs: Hopcroft_Karp_BFS where nbs_invar = adj_invar and nbs_abstract = adj_abstract
     and nbs_K = adj_K and nbs_fold = adj_fold and dist_K = dist_K and dist_invar = dist_invar
     and dist_upd = dist_upd and dist_lookup = dist_lookup and mate_K = mate_K and nil = nil
@@ -139,11 +139,11 @@ subsection \<open>The phase\<close>
 
 text \<open>The breadth-first search, and the distances that it computes.\<close>
 
-definition "phase_bfs_state = bfs.Hopcroft_Karp_BFS_run_impl"
+definition \<^marker>\<open>provenance ai_human\<close> "phase_bfs_state = bfs.Hopcroft_Karp_BFS_run_impl"
 
-definition "phase_dists = Hopcroft_Karp_BFS_state.dists phase_bfs_state"
+definition \<^marker>\<open>provenance ai_human\<close> "phase_dists = Hopcroft_Karp_BFS_state.dists phase_bfs_state"
 
-sublocale dfs: Hopcroft_Karp_DFS where mate_K = mate_K and nil = nil and mate_invar = mate_invar
+sublocale \<^marker>\<open>provenance ai_human\<close> dfs: Hopcroft_Karp_DFS where mate_K = mate_K and nil = nil and mate_invar = mate_invar
     and mate_matching = mate_matching and mate_get = mate_get and G = G and L = L and R = R
     and dist_lookup = dist_lookup and M = M and nbs_invar = nbs_invar
     and nbs_abstract = nbs_abstract and nbs_current = nbs_current and nbs_has = nbs_has
@@ -156,27 +156,27 @@ sublocale dfs: Hopcroft_Karp_DFS where mate_K = mate_K and nil = nil and mate_in
 text \<open>The roots of the searches are the free left vertices, i.e.\ the sources of the
   breadth-first search.\<close>
 
-abbreviation "phase_roots \<equiv> bfs.bfs_sources_set"
+abbreviation \<^marker>\<open>provenance ai_human\<close> "phase_roots \<equiv> bfs.bfs_sources_set"
 
 text \<open>One search, from the root @{term r}, unless @{term r} has been seen already. The search is
   a parameter, so that the same step can be used with the search and with its executable
   twin.\<close>
 
-definition "search_step search acc r =
+definition \<^marker>\<open>provenance ai_human\<close> "search_step search acc r =
   (case acc of (seen, cursors, paths) \<Rightarrow>
      if seen_isin seen r then acc
      else (case search r seen cursors of (res, seen', cursors') \<Rightarrow>
              (seen', cursors', case res of None \<Rightarrow> paths | Some p \<Rightarrow> p # paths)))"
 
-definition "phase_search search =
+definition \<^marker>\<open>provenance ai_human\<close> "phase_search search =
   front_iterate_search (search_step search) (seen_empty, layered_init phase_dists, []) phase_roots"
 
-definition "Hopcroft_Karp_Phase_run =
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_Phase_run =
   (case free_level phase_bfs_state of
      None \<Rightarrow> []
    | Some k \<Rightarrow> snd (snd (phase_search dfs.Hopcroft_Karp_DFS_run)))"
 
-definition "Hopcroft_Karp_Phase_run_impl =
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_Phase_run_impl =
   (case free_level phase_bfs_state of
      None \<Rightarrow> []
    | Some k \<Rightarrow> snd (snd (phase_search dfs.Hopcroft_Karp_DFS_run_impl)))"
@@ -216,7 +216,7 @@ text \<open>The proofs assume the input conditions, the contracts of the folds (
   @{locale Hopcroft_Karp_BFS_thms}), including the fold of the searches, and the contract of the
   sub-procedure @{term layered_init}, for every map of distances.\<close>
 
-locale Hopcroft_Karp_Phase_thms = Hopcroft_Karp_Phase +
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_thms = Hopcroft_Karp_Phase +
   assumes Hopcroft_Karp_Phase_axiom: Hopcroft_Karp_Phase_axiom
   and front_empty: "front_invar front_empty" "front_set front_empty = {}"
   and front_push:
@@ -643,7 +643,7 @@ lemma phase_search_impl:
   using phase_roots_list phase_search_impl_foldl[OF phase_search_invar_init]
   by auto
 
-lemma Hopcroft_Karp_Phase_run_impl_same:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_run_impl_same:
   "Hopcroft_Karp_Phase_run_impl = Hopcroft_Karp_Phase_run"
   unfolding Hopcroft_Karp_Phase_run_impl_def Hopcroft_Karp_Phase_run_def phase_search_impl
   by (rule refl)
@@ -1424,14 +1424,14 @@ qed
 
 text \<open>The paths of the phase are augmenting paths.\<close>
 
-theorem Hopcroft_Karp_Phase_augmenting:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_augmenting:
   "p \<in> set Hopcroft_Karp_Phase_run \<Longrightarrow> graph_augmenting_path G (mate_matching M) p"
   by (erule phase_run_paths)
      (rule layered_path_augmenting(1), assumption, (rule phase_search_paths, assumption+)+)
 
 text \<open>They are pairwise vertex-disjoint.\<close>
 
-theorem Hopcroft_Karp_Phase_disjoint:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_disjoint:
   "sorted_wrt (\<lambda>p q. set p \<inter> set q = {}) Hopcroft_Karp_Phase_run"
   using phase_search_disjoint
   by (cases "free_level phase_bfs_state"; cases "phase_search dfs.Hopcroft_Karp_DFS_run")
@@ -1439,7 +1439,7 @@ theorem Hopcroft_Karp_Phase_disjoint:
 
 text \<open>They are shortest augmenting paths.\<close>
 
-theorem Hopcroft_Karp_Phase_shortest:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_shortest:
   "\<lbrakk>p \<in> set Hopcroft_Karp_Phase_run; graph_augmenting_path G (mate_matching M) q\<rbrakk> \<Longrightarrow>
    length p \<le> length q"
   using phase_run_length[of p]
@@ -1447,7 +1447,7 @@ theorem Hopcroft_Karp_Phase_shortest:
 
 text \<open>If there is an augmenting path, the phase returns a path.\<close>
 
-theorem Hopcroft_Karp_Phase_nonempty:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_nonempty:
   "graph_augmenting_path G (mate_matching M) q \<Longrightarrow> Hopcroft_Karp_Phase_run \<noteq> []"
   using augmenting_path_level[of q] phase_search_nonempty
   by (cases "free_level phase_bfs_state"; cases "phase_search dfs.Hopcroft_Karp_DFS_run")
@@ -1488,7 +1488,7 @@ lemma phase_maximal_level:
   using shortest_augmenting_path_layered[of k q] phase_search_maximal[of seen cursors paths]
   by blast
 
-theorem Hopcroft_Karp_Phase_maximal:
+theorem \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_Phase_maximal:
   assumes "graph_augmenting_path G (mate_matching M) q"
     "\<And>q'. graph_augmenting_path G (mate_matching M) q' \<Longrightarrow> length q \<le> length q'"
   shows "\<exists>p\<in>set Hopcroft_Karp_Phase_run. set p \<inter> set q \<noteq> {}"

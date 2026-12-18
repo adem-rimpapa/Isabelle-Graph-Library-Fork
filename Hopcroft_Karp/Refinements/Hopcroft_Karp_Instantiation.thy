@@ -182,7 +182,7 @@ lemma csr_cfold_imp_inline[code_unfold]:
 text \<open>The set of the left vertices: the first endpoints of the edges are inserted into a Boolean
   array.\<close>
 
-partial_function (heap) hk_insert_lefts :: "nat array \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool array \<Rightarrow> unit Heap"
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) hk_insert_lefts :: "nat array \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> bool array \<Rightarrow> unit Heap"
   where
   "hk_insert_lefts Fa i m s =
      (if i < m then do {
@@ -196,7 +196,7 @@ subsection \<open>The algorithm\<close>
 text \<open>The global interpretation of the code locale with the operations of the data structures.
   The programs become constants with the number of vertices as the only parameter.\<close>
 
-global_interpretation hk_csr: Hopcroft_Karp_imp_code
+global_interpretation \<^marker>\<open>provenance ai_human\<close> hk_csr: Hopcroft_Karp_imp_code
   where nil = n and dinf = "Suc n" and mate_get_imp = array_fun_lookup_imp
     and dist_get_imp = array_fun_lookup_imp and dist_upd_imp = array_fun_upd_imp
     and adj_fold_imp = csr_cfold_imp
@@ -254,7 +254,7 @@ text \<open>The final program takes the number of vertices \<open>n\<close> and 
   runs the algorithm. It returns the mate array, with \<open>n\<close> for a free vertex. This is the only
   place with allocations.\<close>
 
-definition hopcroft_karp_csr_run :: "nat \<Rightarrow> nat array \<Rightarrow> nat array \<Rightarrow> nat array Heap" where
+definition \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_csr_run :: "nat \<Rightarrow> nat array \<Rightarrow> nat array \<Rightarrow> nat array Heap" where
   "hopcroft_karp_csr_run n Fa Ta = do {
      (Ba, Ea) \<leftarrow> csr_build_heads n (Fa, Ta) 0;
      Ca \<leftarrow> csr_cursor_init n Ba;
@@ -340,7 +340,7 @@ text \<open>The input consists of the number \<open>n\<close> of vertices and th
   left and a right endpoint, and there are no parallel edges. The left vertices are the first
   endpoints, the right vertices the second ones.\<close>
 
-locale hk_csr_input =
+locale \<^marker>\<open>provenance ai_human\<close> hk_csr_input =
   fixes n :: nat
     and fs :: "nat list"
     and ts :: "nat list"
@@ -354,7 +354,7 @@ begin
 abbreviation "L \<equiv> set fs"
 abbreviation "R \<equiv> set ts"
 
-definition "G = {{fs ! i, ts ! i} | i. i < length fs}"
+definition \<^marker>\<open>provenance ai_human\<close> "G = {{fs ! i, ts ! i} | i. i < length fs}"
 
 lemma edge_unique:
   "\<lbrakk>i < length fs; j < length fs; fs ! i = fs ! j; ts ! i = ts ! j\<rbrakk> \<Longrightarrow> i = j"
@@ -556,7 +556,7 @@ lemma dist_clear:
 
 subsection \<open>The instance of the algorithm\<close>
 
-sublocale hki: Hopcroft_Karp_imp where
+sublocale \<^marker>\<open>provenance ai_human\<close> hki: Hopcroft_Karp_imp where
   mate_K = "{..<n}" and buddy_invar = "\<lambda>_. True" and buddy_upd = array_fun_upd
   and mate_get = array_fun_lookup and mate_empty = "\<lambda>_. n" and nil = n
   and adj_invar = graph.csr_invar and adj_abstract = graph.csr_abstract and adj_K = "{..<n}"
@@ -707,7 +707,7 @@ subsection \<open>Initialisation\<close>
 
 text \<open>Inserting the elements of an array into a Boolean array, in place.\<close>
 
-lemma hk_insert_lefts_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> hk_insert_lefts_rule:
   assumes "i \<le> length xs" "set xs \<subseteq> {..<n}" "S \<subseteq> {..<n}"
   shows "<La \<mapsto>\<^sub>a xs * bool_array_set_assn n S s> hk_insert_lefts La i (length xs) s
          <\<lambda>_. La \<mapsto>\<^sub>a xs * bool_array_set_assn n (S \<union> set (drop i xs)) s>"
@@ -786,7 +786,7 @@ lemma floor_sqrt_LR: "2 * floor_sqrt (card (L \<union> R)) \<le> 2 * floor_sqrt 
 text \<open>The main program on the fresh data structures. It returns the number of phases, which is
   at most \<open>2 * \<surd>n\<close>.\<close>
 
-lemma main_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> main_rule:
   "<Mi \<mapsto>\<^sub>a replicate n n *
     (Di \<mapsto>\<^sub>a replicate n (Suc n) * bool_array_set_assn n L Li * afr_assn n [] Fc *
      afr_assn n [] Fn * Si \<mapsto>\<^sub>a replicate n False * ars_assn (ars_empty n 0) Ki *
@@ -808,7 +808,7 @@ lemma main_rule:
 text \<open>The imperative algorithm computes a maximum cardinality matching of the graph, given by the
   mate array.\<close>
 
-theorem hopcroft_karp_csr_run_correct:
+theorem \<^marker>\<open>provenance ai_human\<close> hopcroft_karp_csr_run_correct:
   "<Fa \<mapsto>\<^sub>a fs * Ta \<mapsto>\<^sub>a ts> hopcroft_karp_csr_run n Fa Ta
    <\<lambda>Mi. \<exists>\<^sub>AM. Fa \<mapsto>\<^sub>a fs * Ta \<mapsto>\<^sub>a ts * array_fun_assn n M Mi * true *
          \<up>(hki.aug.invar_matching G M \<and> max_card_matching G (hki.aug.\<M> M))>"

@@ -421,7 +421,7 @@ subsection \<open>Correctness\<close>
 
 text \<open>Under the input conditions, the result is a maximum cardinality matching.\<close>
 
-theorem hkf_correct:
+theorem \<^marker>\<open>provenance ai_human\<close> hkf_correct:
   assumes "hkf_axiom n bs es left_vertices G X Y"
   shows "max_card_matching G (hkf_matching n (current_matching (hkf_run n bs es left_vertices)))"
     "hkf_invar_matching n G (current_matching (hkf_run n bs es left_vertices))"
@@ -522,7 +522,7 @@ proof-
     by (simp add: hk.Hopcroft_Karp_axiom_def M.invar_def rbt_def)
 qed
 
-theorem hkf_max_card_matching:
+theorem \<^marker>\<open>provenance ai_human\<close> hkf_max_card_matching:
   assumes "hkf_input n bs es left_vertices"
   shows "max_card_matching (hkf_graph bs es left_vertices)
            (hkf_matching n (current_matching (hkf_run n bs es left_vertices)))"

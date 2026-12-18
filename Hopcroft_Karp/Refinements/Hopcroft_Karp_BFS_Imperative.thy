@@ -35,7 +35,7 @@ subsection \<open>Distances with a sentinel\<close>
 
 text \<open>The distances stored with the sentinel @{term dinf} for \<open>\<infinity>\<close>.\<close>
 
-definition dist_dec :: "nat \<Rightarrow> nat \<Rightarrow> enat" where
+definition \<^marker>\<open>provenance ai_human\<close> dist_dec :: "nat \<Rightarrow> nat \<Rightarrow> enat" where
   "dist_dec dinf x = (if x = dinf then \<infinity> else enat x)"
 
 lemma dist_dec_simps[simp]:
@@ -110,7 +110,7 @@ text \<open>An imperative frontier refines a functional frontier of a generic ty
   iterator assertion @{term front_is_it} is indexed by the elements that remain to be visited, as
   in @{locale fixed_univ_set_iterate_imp}.\<close>
 
-locale frontier_imp =
+locale \<^marker>\<open>provenance ai_human\<close> frontier_imp =
   fixes front_U :: "'v set"
     and front_invar :: "'fset \<Rightarrow> bool"
     and front_set :: "'fset \<Rightarrow> 'v set"
@@ -178,7 +178,7 @@ text \<open>The matched half-step reads the frontier @{term Fc} and builds the n
   the level of the free right vertices that it found, if any; the distances are left in the
   map.\<close>
 
-locale Hopcroft_Karp_BFS_imp_code =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_imp_code =
   fixes nil :: "'v::heap" and dinf :: nat
     and mate_get_imp :: "'mi \<Rightarrow> 'v \<Rightarrow> 'v Heap"
     and dist_get_imp :: "'di \<Rightarrow> 'v \<Rightarrow> nat Heap"
@@ -197,25 +197,25 @@ begin
 
 abbreviation "front_fold_imp \<equiv> it_fold_imp front_it_init front_it_has_next front_it_next"
 
-definition "match_step_imp Mi Fn r found = do {
+definition \<^marker>\<open>provenance ai_human\<close> "match_step_imp Mi Fn r found = do {
    m \<leftarrow> mate_get_imp Mi r;
    if m = nil then return True else do { front_push_imp Fn m; return found } }"
 
-definition "right_step_imp Mi Fc Fn = do {
+definition \<^marker>\<open>provenance ai_human\<close> "right_step_imp Mi Fc Fn = do {
    front_clear_imp Fn;
    front_fold_imp Fc (match_step_imp Mi Fn) False }"
 
-definition "set_dists_imp Di Fi x = front_fold_imp Fi (\<lambda>v _. dist_upd_imp Di v x) ()"
+definition \<^marker>\<open>provenance ai_human\<close> "set_dists_imp Di Fi x = front_fold_imp Fi (\<lambda>v _. dist_upd_imp Di v x) ()"
 
-definition "discover_imp Di Fn x r (u::unit) = do {
+definition \<^marker>\<open>provenance ai_human\<close> "discover_imp Di Fn x r (u::unit) = do {
    dr \<leftarrow> dist_get_imp Di r;
    if dr = dinf then do { front_push_imp Fn r; dist_upd_imp Di r x } else return () }"
 
-definition "left_step_imp Ai Di Fc Fn x = do {
+definition \<^marker>\<open>provenance ai_human\<close> "left_step_imp Ai Di Fc Fn x = do {
    front_clear_imp Fn;
    front_fold_imp Fc (\<lambda>l _. adj_fold_imp Ai l (discover_imp Di Fn x) ()) () }"
 
-partial_function (heap) bfs_loop_imp ::
+partial_function \<^marker>\<open>provenance ai_human\<close> (heap) bfs_loop_imp ::
   "'ai \<Rightarrow> 'mi \<Rightarrow> 'di \<Rightarrow> 'fi \<Rightarrow> 'fi \<Rightarrow> nat \<Rightarrow> nat option Heap" where
   "bfs_loop_imp Ai Mi Di Fc Fn k = do {
      e \<leftarrow> front_is_empty_imp Fc;
@@ -231,15 +231,15 @@ partial_function (heap) bfs_loop_imp ::
 text \<open>The sources, i.e.\ the free left vertices, are pushed to a frontier by an iteration over the
   left vertices.\<close>
 
-definition "src_step_imp Mi F l (u::unit) = do {
+definition \<^marker>\<open>provenance ai_human\<close> "src_step_imp Mi F l (u::unit) = do {
    m \<leftarrow> mate_get_imp Mi l;
    if m = nil then front_push_imp F l else return () }"
 
-definition "sources_imp Li Mi F = do {
+definition \<^marker>\<open>provenance ai_human\<close> "sources_imp Li Mi F = do {
    front_clear_imp F;
    it_fold_imp left_it_init left_it_has_next left_it_next Li (src_step_imp Mi F) () }"
 
-definition "bfs_imp Li Ai Mi Di Fc Fn = do {
+definition \<^marker>\<open>provenance ai_human\<close> "bfs_imp Li Ai Mi Di Fc Fn = do {
    sources_imp Li Mi Fn;
    set_dists_imp Di Fn 0;
    left_step_imp Ai Di Fn Fc 1;
@@ -262,7 +262,7 @@ text \<open>As in the Hungarian method, the proof locale extends the proofs loca
   exceeds the number of vertices, and that the folds of the functional search follow the orders
   of the imperative iterations.\<close>
 
-locale Hopcroft_Karp_BFS_imp =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_imp =
   Hopcroft_Karp_BFS_thms where nil = nil +
   dist: fixed_univ_map_imp where K = dist_K and fixed_univ_map_invar = dist_invar
     and fixed_univ_map_upd = dist_upd and fixed_univ_map_lookup = dist_lookup
@@ -372,7 +372,7 @@ lemma match_step_cases:
   "\<not> free_vertex r \<Longrightarrow> match_step (ls, found) r = (front_push (mate r) ls, found)"
   by (simp_all add: match_step_def)
 
-lemma match_step_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> match_step_imp_rule:
   assumes "r \<in> R" "front_invar (fst acc)" "\<not> free_vertex r \<Longrightarrow> mate r \<notin> front_set (fst acc)"
   shows "<mate_assn M Mi * front_assn (fst acc) Fn * \<up>(c = snd acc)> code.match_step_imp Mi Fn r c
          <\<lambda>c'. mate_assn M Mi * front_assn (fst (match_step acc r)) Fn *
@@ -401,7 +401,7 @@ proof-
   qed
 qed
 
-lemma right_step_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> right_step_imp_rule:
   assumes "front_invar rs" "front_set rs \<subseteq> R"
   shows "<mate_assn M Mi * front_assn rs Fc * front_assn F Fn> code.right_step_imp Mi Fc Fn
          <\<lambda>r. mate_assn M Mi * front_assn rs Fc * front_assn (fst (right_step rs)) Fn *
@@ -451,7 +451,7 @@ qed
 
 subsubsection \<open>Setting distances\<close>
 
-lemma set_dists_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> set_dists_imp_rule:
   assumes "dist_invar dm" "front_invar vs" "front_set vs \<subseteq> dist_K"
   shows "<front_assn vs Fi * dist_assn dm Di> code.set_dists_imp Di Fi x
          <\<lambda>_. front_assn vs Fi * dist_assn (set_dists vs (dist_dec dinf x) dm) Di>"
@@ -486,7 +486,7 @@ lemma discover_cases:
   "dist_lookup dm r \<noteq> \<infinity> \<Longrightarrow> discover d r (rs, dm) = (rs, dm)"
   by (auto simp: discover_def)
 
-lemma discover_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> discover_imp_rule:
   assumes "discover_inv d base acc" "y \<in> R" "dist_dec dinf x = enat (Suc d)"
   shows "<front_assn (fst acc) Fn * dist_assn (snd acc) Di> code.discover_imp Di Fn x y u
          <\<lambda>_. front_assn (fst (discover d y acc)) Fn * dist_assn (snd (discover d y acc)) Di>"
@@ -523,7 +523,7 @@ proof-
   qed
 qed
 
-lemma left_step_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> left_step_imp_rule:
   assumes "dist_invar dm" "front_invar ls" "front_set ls \<subseteq> L"
     "front_set ls \<noteq> {} \<Longrightarrow> dist_dec dinf x = enat (Suc d)"
   shows "<adj_assn adj Ai * dist_assn dm Di * front_assn ls Fc * front_assn F Fn>
@@ -634,7 +634,7 @@ proof-
     by simp
 qed
 
-lemma bfs_loop_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> bfs_loop_imp_rule:
   assumes "Hopcroft_Karp_BFS_dom s" "invar_1 s" "invar_dists s" "invar_frontier s"
     "free_level s = None"
   shows "<adj_assn adj Ai * mate_assn M Mi * dist_assn (dists s) Di * front_assn (frontier s) Fc *
@@ -713,7 +713,7 @@ lemma src_step_cases:
   "free_vertex l \<Longrightarrow> src_step F l = front_push l F" "\<not> free_vertex l \<Longrightarrow> src_step F l = F"
   by (simp_all add: src_step_def)
 
-lemma sources_imp_rule:
+lemma \<^marker>\<open>provenance ai_human\<close> sources_imp_rule:
   "<vset_assn left_vertices Li * mate_assn M Mi * front_assn F Fi> code.sources_imp Li Mi Fi
    <\<lambda>_. vset_assn left_vertices Li * mate_assn M Mi * front_assn bfs_sources_set Fi>"
 proof-
@@ -751,7 +751,7 @@ qed
 
 subsubsection \<open>The search\<close>
 
-theorem bfs_imp_rule:
+theorem \<^marker>\<open>provenance ai_human\<close> bfs_imp_rule:
   "<vset_assn left_vertices Li * adj_assn adj Ai * mate_assn M Mi * dist_assn dist_init Di *
     front_any Fc * front_any Fn>
    code.bfs_imp Li Ai Mi Di Fc Fn

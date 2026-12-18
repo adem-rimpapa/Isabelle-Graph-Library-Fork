@@ -73,7 +73,7 @@ text \<open>The search works on an abstract bipartite graph @{term G} with the s
   each type of accumulator (\<open>front_iterate_\<close>\<dots>, @{term vset_iterate_src}). The contracts of
   the operations are assumptions of the proofs locale.\<close>
 
-locale Hopcroft_Karp_BFS =
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS =
   nbs: indexed_set_fold where idx_invar = nbs_invar and idx_abstract = nbs_abstract
     and K = nbs_K and idx_fold = nbs_fold +
   dist_map: fixed_univ_map where K = dist_K and fixed_univ_map_invar = dist_invar
@@ -118,20 +118,20 @@ abbreviation "mate v \<equiv> mate_get M v"
 text \<open>A vertex is free if its mate is the sentinel @{term nil}. The predicate keeps the
   sentinel, which is a parameter, out of the hypotheses of the proofs.\<close>
 
-definition "free_vertex v = (mate v = nil)"
+definition \<^marker>\<open>provenance ai_human\<close> "free_vertex v = (mate v = nil)"
 
 text \<open>The directed graph of the alternating walks.\<close>
 
-definition "alt_graph =
+definition \<^marker>\<open>provenance ai_human\<close> "alt_graph =
   {(l, r) | l r. l \<in> L \<and> {l, r} \<in> G \<and> r \<noteq> mate l} \<union>
   {(r, mate r) | r. r \<in> R \<and> \<not> free_vertex r}"
 
-definition "bfs_sources = {l \<in> L. free_vertex l}"
+definition \<^marker>\<open>provenance ai_human\<close> "bfs_sources = {l \<in> L. free_vertex l}"
 
 text \<open>The alternating distance of a vertex from the free left vertices. A free left vertex has
   distance \<open>0\<close> also when it has no edge.\<close>
 
-definition "alt_dist v = (if v \<in> bfs_sources then 0 else distance_set alt_graph bfs_sources v)"
+definition \<^marker>\<open>provenance ai_human\<close> "alt_dist v = (if v \<in> bfs_sources then 0 else distance_set alt_graph bfs_sources v)"
 
 text \<open>The conditions on the input: the graph is bipartite with the sides @{term L} and
   @{term R}; the set @{term left_vertices} represents @{term L}; the collection @{term adj} has
@@ -150,27 +150,27 @@ subsection \<open>The half-steps\<close>
 text \<open>The matched half-step: the mates of the right vertices @{term rs}, and whether one of these
   is free.\<close>
 
-definition "match_step acc r =
+definition \<^marker>\<open>provenance ai_human\<close> "match_step acc r =
   (case acc of (ls, found) \<Rightarrow> if free_vertex r then (ls, True) else (front_push (mate r) ls, found))"
 
-definition "right_step rs = front_iterate_rs match_step (front_empty, False) rs"
+definition \<^marker>\<open>provenance ai_human\<close> "right_step rs = front_iterate_rs match_step (front_empty, False) rs"
 
 text \<open>The distances of the vertices @{term vs} are set to @{term n}.\<close>
 
-definition "set_dists vs n dm = front_iterate_dm (\<lambda>dm v. dist_upd dm v n) dm vs"
+definition \<^marker>\<open>provenance ai_human\<close> "set_dists vs n dm = front_iterate_dm (\<lambda>dm v. dist_upd dm v n) dm vs"
 
 text \<open>The unmatched half-step: the neighbours of the left vertices @{term ls} that are not
   discovered yet are discovered at the next level @{term "Suc d"}.\<close>
 
-definition "discover d r = (\<lambda>(rs, dm).
+definition \<^marker>\<open>provenance ai_human\<close> "discover d r = (\<lambda>(rs, dm).
    if dist_lookup dm r = \<infinity> then (front_push r rs, dist_upd dm r (enat (Suc d))) else (rs, dm))"
 
-definition "left_step ls dm d =
+definition \<^marker>\<open>provenance ai_human\<close> "left_step ls dm d =
   front_iterate_ls (\<lambda>acc l. nbs_fold adj l (discover d) acc) (front_empty, dm) ls"
 
 subsection \<open>Using the function package to model while-loops\<close>
 
-function (domintros) Hopcroft_Karp_BFS ::
+function \<^marker>\<open>provenance ai_human\<close> (domintros) Hopcroft_Karp_BFS ::
   "('fset, 'dmap) Hopcroft_Karp_BFS_state \<Rightarrow> ('fset, 'dmap) Hopcroft_Karp_BFS_state" where
   "Hopcroft_Karp_BFS bfs_state =
      (if front_is_empty (frontier bfs_state) then bfs_state
@@ -187,7 +187,7 @@ function (domintros) Hopcroft_Karp_BFS ::
                                          level := Suc (Suc (level bfs_state))\<rparr>))"
   by pat_completeness auto
 
-partial_function (tailrec) Hopcroft_Karp_BFS_impl ::
+partial_function \<^marker>\<open>provenance ai_human\<close> (tailrec) Hopcroft_Karp_BFS_impl ::
   "('fset, 'dmap) Hopcroft_Karp_BFS_state \<Rightarrow> ('fset, 'dmap) Hopcroft_Karp_BFS_state" where
   "Hopcroft_Karp_BFS_impl bfs_state =
      (if front_is_empty (frontier bfs_state) then bfs_state
@@ -214,11 +214,11 @@ text \<open>The sources of the search are the free left vertices, pushed to a fr
   the left vertices. Initially, they have distance \<open>0\<close>, and the first unmatched half-step
   discovers the right vertices of level \<open>1\<close>.\<close>
 
-definition "src_step F l = (if free_vertex l then front_push l F else F)"
+definition \<^marker>\<open>provenance ai_human\<close> "src_step F l = (if free_vertex l then front_push l F else F)"
 
-definition "bfs_sources_set = vset_iterate_src src_step front_empty left_vertices"
+definition \<^marker>\<open>provenance ai_human\<close> "bfs_sources_set = vset_iterate_src src_step front_empty left_vertices"
 
-definition "initial_state =
+definition \<^marker>\<open>provenance ai_human\<close> "initial_state =
   (let rd = left_step bfs_sources_set (set_dists bfs_sources_set 0 dist_init) 0
    in \<lparr>frontier = fst rd, dists = snd rd, level = 1, free_level = None\<rparr>)"
 
@@ -317,7 +317,7 @@ definition "invar_1 bfs_state =
 
 text \<open>The distances in a map are exact up to a level @{term d}, and \<open>\<infinity>\<close> beyond it.\<close>
 
-definition "dists_exact d dm =
+definition \<^marker>\<open>provenance ai_human\<close> "dists_exact d dm =
   (\<forall>v\<in>L \<union> R. dist_lookup dm v = (if alt_dist v \<le> enat d then alt_dist v else \<infinity>))"
 
 definition "invar_dists bfs_state = dists_exact (level bfs_state) (dists bfs_state)"
@@ -340,7 +340,7 @@ text \<open>The result of the search. If no free right vertex is found, all dist
   free right vertex is reachable. Otherwise, the search stops at the level @{term k} of the
   nearest free right vertices, and the distances are exact up to @{term k}.\<close>
 
-definition "result_correct bfs_state =
+definition \<^marker>\<open>provenance ai_human\<close> "result_correct bfs_state =
   (case free_level bfs_state of
      None \<Rightarrow> (\<forall>v\<in>L \<union> R. dist_lookup (dists bfs_state) v = alt_dist v) \<and>
              (\<forall>r\<in>R. free_vertex r \<longrightarrow> alt_dist r = \<infinity>)
@@ -348,9 +348,9 @@ definition "result_correct bfs_state =
                (\<exists>r\<in>R. free_vertex r \<and> alt_dist r = enat k) \<and>
                (\<forall>r\<in>R. free_vertex r \<longrightarrow> enat k \<le> alt_dist r))"
 
-definition "Hopcroft_Karp_BFS_run = Hopcroft_Karp_BFS initial_state"
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_BFS_run = Hopcroft_Karp_BFS initial_state"
 
-definition "Hopcroft_Karp_BFS_run_impl = Hopcroft_Karp_BFS_impl initial_state"
+definition \<^marker>\<open>provenance ai_human\<close> "Hopcroft_Karp_BFS_run_impl = Hopcroft_Karp_BFS_impl initial_state"
 
 end
 
@@ -383,7 +383,7 @@ text \<open>The proofs assume the input conditions and the contracts of the oper
   elements of a set in the order of a distinct list. As in @{locale indexed_set_fold}, this order
   does not depend on the step function.\<close>
 
-locale Hopcroft_Karp_BFS_thms = Hopcroft_Karp_BFS +
+locale \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_thms = Hopcroft_Karp_BFS +
   assumes Hopcroft_Karp_BFS_axiom: Hopcroft_Karp_BFS_axiom
   and front_empty: "front_invar front_empty" "front_set front_empty = {}"
   and front_push:
@@ -1694,17 +1694,17 @@ proof-
     by (intro Hopcroft_Karp_BFS_terminates) (auto simp: init invar_1_def invar_dists_def invar_frontier_def)
 qed
 
-lemma Hopcroft_Karp_BFS_correct: "result_correct (Hopcroft_Karp_BFS initial_state)"
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_correct: "result_correct (Hopcroft_Karp_BFS initial_state)"
   by (intro result_correct_holds) (auto intro: invar_holds_intros)
 
-lemma Hopcroft_Karp_BFS_correct_1:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_correct_1:
   "free_level (Hopcroft_Karp_BFS initial_state) = None \<Longrightarrow>
      (\<forall>v\<in>L \<union> R. dist_lookup (dists (Hopcroft_Karp_BFS initial_state)) v = alt_dist v) \<and>
      (\<forall>r\<in>R. free_vertex r \<longrightarrow> alt_dist r = \<infinity>)"
   using Hopcroft_Karp_BFS_correct
   by (simp add: result_correct_def)
 
-lemma Hopcroft_Karp_BFS_correct_2:
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_correct_2:
   "free_level (Hopcroft_Karp_BFS initial_state) = Some k \<Longrightarrow>
      dists_exact k (dists (Hopcroft_Karp_BFS initial_state)) \<and>
      (\<exists>r\<in>R. free_vertex r \<and> alt_dist r = enat k) \<and>
@@ -1716,7 +1716,7 @@ lemma Hopcroft_Karp_BFS_impl_to_Hopcroft_Karp_BFS:
   "Hopcroft_Karp_BFS_impl initial_state = Hopcroft_Karp_BFS initial_state"
   by (intro Hopcroft_Karp_BFS_impl_same initial_state_props)
 
-lemma Hopcroft_Karp_BFS_run_impl_same: "Hopcroft_Karp_BFS_run_impl = Hopcroft_Karp_BFS_run"
+lemma \<^marker>\<open>provenance ai_human\<close> Hopcroft_Karp_BFS_run_impl_same: "Hopcroft_Karp_BFS_run_impl = Hopcroft_Karp_BFS_run"
   by (simp add: Hopcroft_Karp_BFS_run_impl_def Hopcroft_Karp_BFS_run_def
                 Hopcroft_Karp_BFS_impl_to_Hopcroft_Karp_BFS)
 
