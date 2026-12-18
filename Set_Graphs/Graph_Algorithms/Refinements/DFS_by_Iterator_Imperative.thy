@@ -171,58 +171,64 @@ proof (induction arbitrary: st rule: DFS_it_imperative.fixp_induct)
     have nbs: "\<And>v tl. \<lbrakk>it_stack st = v # tl; nbs_has (it_cursors st) v\<rbrakk> \<Longrightarrow>
                nbs_remaining (it_cursors st) v \<noteq> {} \<and> nbs_current (it_cursors st) v \<in> U"
       using current_in_neighbourhood[OF I K] vertices_in_U by auto
-    have len: "DFS_it_call_1_conds t st \<Longrightarrow> length (it_stack st) < cap"
+    have len: "skel.DFS_Iter_Skel_call_1_conds t st \<Longrightarrow> length (it_stack st) < cap"
       using DFS_it_push_length[OF I] vertices_cap by fastforce
-    note facts = K nbs I[unfolded invar_it_def] stk.stack_is_empty stk.stack_top stk.stack_push
-                 stk.stack_pop
+    note facts = K nbs
+                 I[unfolded invar_it_def skel.invar_1_def skel.invar_cursors_def
+                            skel.invar_seen_stack_def skel.invar_iterated_seen_def]
+                 stk.stack_is_empty stk.stack_top stk.stack_push stk.stack_pop
     show "<?P> ?body <?Q>"
-    proof (rule DFS_it_cases[of t st])
-      assume c: "DFS_it_call_1_conds t st"
+    proof (rule skel.DFS_Iter_Skel_cases[of t st])
+      assume c: "skel.DFS_Iter_Skel_call_1_conds t st"
       then obtain v tl where stack: "it_stack st = v # tl"
-        by (auto simp: DFS_it_call_1_conds_def split: list.splits)
+        by (auto simp: skel.DFS_Iter_Skel_call_1_conds_def split: list.splits)
       have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = nbs_current (it_cursors st) v # v # tl\<rbrakk> \<Longrightarrow>
         <(stack_assn S (imp_stack sti) * seen_assn (seen_insert (nbs_current (it_cursors st) v) (it_seen st)) (imp_seen sti)
          * nbs_assn (nbs_move (it_cursors st) v) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(1)[OF I c]]
-        by (simp add: DFS_it_simps(1)[OF dom c] DFS_it_upd1_def Let_def stack)
+        by (simp add: skel.DFS_Iter_Skel_simps(1)[OF dom c] skel.DFS_Iter_Skel_upd1_def Let_def stack)
       show "<?P> ?body <?Q>"
         using c len[OF c] unfolding DFS_it_state_assn_def[of st]
-        by (sep_auto heap: IH' simp: facts stack DFS_it_call_1_conds_def)
+        by (sep_auto heap: IH' simp: facts stack skel.DFS_Iter_Skel_call_1_conds_def it_found_def)
     next
-      assume c: "DFS_it_call_2_conds t st"
+      assume c: "skel.DFS_Iter_Skel_call_2_conds t st"
       then obtain v tl where stack: "it_stack st = v # tl"
-        by (auto simp: DFS_it_call_2_conds_def split: list.splits)
+        by (auto simp: skel.DFS_Iter_Skel_call_2_conds_def split: list.splits)
       have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = v # tl\<rbrakk> \<Longrightarrow>
         <(stack_assn S (imp_stack sti) * seen_assn (it_seen st) (imp_seen sti)
          * nbs_assn (nbs_move (it_cursors st) v) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(2)[OF I c]]
-        by (simp add: DFS_it_simps(2)[OF dom c] DFS_it_upd2_def stack)
+        by (simp add: skel.DFS_Iter_Skel_simps(2)[OF dom c] skel.DFS_Iter_Skel_upd2_def stack)
       show "<?P> ?body <?Q>"
         using c unfolding DFS_it_state_assn_def[of st]
-        by (sep_auto heap: IH' simp: facts stack DFS_it_call_2_conds_def)
+        by (sep_auto heap: IH' simp: facts stack skel.DFS_Iter_Skel_call_2_conds_def it_found_def)
     next
-      assume c: "DFS_it_call_3_conds t st"
+      assume c: "skel.DFS_Iter_Skel_call_3_conds t st"
       then obtain v tl where stack: "it_stack st = v # tl"
-        by (auto simp: DFS_it_call_3_conds_def split: list.splits)
+        by (auto simp: skel.DFS_Iter_Skel_call_3_conds_def split: list.splits)
+      have upd: "skel.DFS_Iter_Skel_upd3 st = st \<lparr>it_stack := tl\<rparr>"
+        by (simp add: skel.DFS_Iter_Skel_upd3_def it_on_backtrack_def stack)
       have IH': "\<And>S. \<lbrakk>stack_invar S; stack_abstract S = tl\<rbrakk> \<Longrightarrow>
         <(stack_assn S (imp_stack sti) * seen_assn (it_seen st) (imp_seen sti)
          * nbs_assn (it_cursors st) (imp_its sti))> f t sti <?Q>"
         using IH[OF _ _ invar_it_holds(3)[OF I c]]
-        by (simp add: DFS_it_simps(3)[OF dom c] DFS_it_upd3_def stack)
+        by (simp add: skel.DFS_Iter_Skel_simps(3)[OF dom c] upd)
       show "<?P> ?body <?Q>"
         using c unfolding DFS_it_state_assn_def[of st]
-        by (sep_auto heap: IH' simp: facts stack DFS_it_call_3_conds_def)
+        by (sep_auto heap: IH' simp: facts stack skel.DFS_Iter_Skel_call_3_conds_def it_found_def)
     next
-      assume c: "DFS_it_ret_1_conds st"
+      assume c: "skel.DFS_Iter_Skel_ret_1_conds st"
       then show "<?P> ?body <?Q>"
-        by (sep_auto simp: DFS_it_simps(4)[OF dom c] DFS_it_ret1_def DFS_it_ret_1_conds_def
-                           DFS_it_state_assn_def facts)
+        unfolding skel.DFS_Iter_Skel_simps(4)[OF dom c] skel.DFS_Iter_Skel_ret1_def
+        by (sep_auto simp: it_on_empty_def skel.DFS_Iter_Skel_ret_1_conds_def DFS_it_state_assn_def
+                           facts)
     next
-      assume c: "DFS_it_ret_2_conds t st"
+      assume c: "skel.DFS_Iter_Skel_ret_2_conds t st"
       then obtain tl where stack: "it_stack st = t # tl"
-        by (auto simp: DFS_it_ret_2_conds_def split: list.splits)
+        by (auto simp: skel.DFS_Iter_Skel_ret_2_conds_def it_found_def split: list.splits)
       show "<?P> ?body <?Q>"
-        unfolding DFS_it_simps(5)[OF dom c] DFS_it_ret2_def DFS_it_state_assn_def
+        unfolding skel.DFS_Iter_Skel_simps(5)[OF dom c] skel.DFS_Iter_Skel_ret2_def
+        unfolding it_on_found_def DFS_it_state_assn_def
         by (sep_auto simp: stack stk.stack_is_empty) (sep_auto simp: stack stk.stack_is_empty stk.stack_top)
     qed
   qed
