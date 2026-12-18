@@ -43,7 +43,7 @@ named_theorems state_rel_holds_intros
 
 subsection \<open>The locale fixing the data structures and the callbacks\<close>
 
-locale DFS_Iter_Skel =
+locale \<^marker>\<open>provenance ai_human\<close> DFS_Iter_Skel =
   nbs: indexed_set_cursor where
       idx_invar = nbs_invar and idx_abstract = nbs_abstract and idx_current = nbs_current and
       idx_has = nbs_has and idx_iterated = nbs_iterated and idx_remaining = nbs_remaining and
@@ -79,7 +79,7 @@ begin
 
 subsection \<open>Using the function package to model while-loops\<close>
 
-function (domintros) DFS_Iter_Skel ::
+function \<^marker>\<open>provenance ai_human\<close> (domintros) DFS_Iter_Skel ::
   "('v, 'sset, 'nbs, 'more) DFS_Iter_Skel_state_scheme \<Rightarrow>
    ('v, 'sset, 'nbs, 'more) DFS_Iter_Skel_state_scheme" where
   "DFS_Iter_Skel dfs_state =
@@ -100,7 +100,7 @@ function (domintros) DFS_Iter_Skel ::
      | _ \<Rightarrow> on_empty dfs_state)"
   by pat_completeness auto
 
-partial_function (tailrec) DFS_Iter_Skel_impl ::
+partial_function \<^marker>\<open>provenance ai_human\<close> (tailrec) DFS_Iter_Skel_impl ::
   "('v, 'sset, 'nbs, 'more) DFS_Iter_Skel_state_scheme \<Rightarrow>
    ('v, 'sset, 'nbs, 'more) DFS_Iter_Skel_state_scheme" where
   "DFS_Iter_Skel_impl dfs_state =
@@ -122,7 +122,7 @@ partial_function (tailrec) DFS_Iter_Skel_impl ::
 
 lemmas [code] = DFS_Iter_Skel_impl.simps
 
-lemma DFS_Iter_Skel_impl_same:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_Iter_Skel_impl_same:
   assumes "DFS_Iter_Skel_dom dfs_state"
   shows "DFS_Iter_Skel_impl dfs_state = DFS_Iter_Skel dfs_state"
   by (induction rule: DFS_Iter_Skel.pinduct[OF assms])
@@ -356,7 +356,7 @@ subsection \<open>The proofs\<close>
 
 text \<open>The callbacks must not disturb the search spine.\<close>
 
-locale DFS_Iter_Skel_thms = DFS_Iter_Skel +
+locale \<^marker>\<open>provenance ai_human\<close> DFS_Iter_Skel_thms = DFS_Iter_Skel +
   assumes DFS_Iter_Skel_axiom: DFS_Iter_Skel_axiom
     and on_found_stack[simp]:       "it_stack (on_found dfs_state) = it_stack dfs_state"
     and on_found_seen[simp]:        "it_seen (on_found dfs_state) = it_seen dfs_state"
@@ -1285,7 +1285,7 @@ subsubsection \<open>Final correctness\<close>
 text \<open>If the search ends with a non-empty stack, the stack is a path of the ghost graph from the
   bottom @{term r} to a @{term target} vertex that avoids the excluded vertices.\<close>
 
-lemma DFS_Iter_Skel_correct_1:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_Iter_Skel_correct_1:
   assumes "invar_1 dfs_state" "invar_cursors dfs_state" "invar_seen_stack dfs_state"
     "invar_stack_walk dfs_state" "invar_stack_bottom r dfs_state" "invar_excluded X dfs_state"
     "it_stack (DFS_Iter_Skel dfs_state) \<noteq> []"
@@ -1314,7 +1314,7 @@ qed
 text \<open>If the search ends with an empty stack, no walk of the ghost graph that avoids the excluded
   vertices leads from a seen, non-excluded vertex to a @{term target} vertex.\<close>
 
-lemma DFS_Iter_Skel_correct_2:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_Iter_Skel_correct_2:
   assumes "invar_1 dfs_state" "invar_cursors dfs_state" "invar_seen_stack dfs_state"
     "invar_iterated_seen dfs_state" "invar_closed X dfs_state" "invar_no_target target X dfs_state"
     "it_stack (DFS_Iter_Skel dfs_state) = []"

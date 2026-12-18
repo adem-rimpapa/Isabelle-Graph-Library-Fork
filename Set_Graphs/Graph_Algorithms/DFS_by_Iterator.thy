@@ -63,18 +63,18 @@ subsection \<open>The search as an instance of the iterator skeleton\<close>
 text \<open>The search stops when the target is on top of the stack, and records whether it was found.
       Backtracking does nothing beyond popping.\<close>
 
-definition "it_found (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
+definition \<^marker>\<open>provenance ai_human\<close> "it_found (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
    (case it_stack dfs_state of [] \<Rightarrow> False | v # stack_tl \<Rightarrow> v = t)"
 
-definition "it_on_found (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
+definition \<^marker>\<open>provenance ai_human\<close> "it_on_found (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
   dfs_state \<lparr>return := Reachable\<rparr>"
 
-definition "it_on_empty (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
+definition \<^marker>\<open>provenance ai_human\<close> "it_on_empty (dfs_state::('v, 'sset, 'nbs) DFS_it_state) =
   dfs_state \<lparr>return := NotReachable\<rparr>"
 
-definition "it_on_backtrack (v::'v) (dfs_state::('v, 'sset, 'nbs) DFS_it_state) = dfs_state"
+definition \<^marker>\<open>provenance ai_human\<close> "it_on_backtrack (v::'v) (dfs_state::('v, 'sset, 'nbs) DFS_it_state) = dfs_state"
 
-sublocale skel: DFS_Iter_Skel
+sublocale \<^marker>\<open>provenance ai_human\<close> skel: DFS_Iter_Skel
   where nbs_invar = nbs_invar and nbs_abstract = nbs_abstract and nbs_current = nbs_current
     and nbs_has = nbs_has and nbs_iterated = nbs_iterated and nbs_remaining = nbs_remaining
     and nbs_move = nbs_move and K = K
@@ -93,7 +93,7 @@ abbreviation "DFS_it \<equiv> skel.DFS_Iter_Skel"
 abbreviation "DFS_it_dom \<equiv> skel.DFS_Iter_Skel_dom"
 abbreviation "DFS_it_impl \<equiv> skel.DFS_Iter_Skel_impl"
 
-definition "initial_state_it =
+definition \<^marker>\<open>provenance ai_human\<close> "initial_state_it =
   \<lparr>it_stack = [s], it_seen = seen_insert s seen_empty, it_cursors = nbs_init,
    return = NotReachable\<rparr>"
 
@@ -110,12 +110,12 @@ subsection \<open>Invariants and relation to the original DFS\<close>
 text \<open>The invariant is the conjunction of the basic invariants of the skeleton, together with
       the seen vertices being vertices of the graph.\<close>
 
-definition "invar_it dfs_state =
+definition \<^marker>\<open>provenance ai_human\<close> "invar_it dfs_state =
   (skel.invar_1 dfs_state \<and> skel.invar_cursors dfs_state \<and> skel.invar_seen_stack dfs_state \<and>
    skel.invar_iterated_seen dfs_state \<and>
    seen_abstract (it_seen dfs_state) \<subseteq> dVs (Graph.digraph_abs G))"
 
-definition "state_rel_it dfs_state dfs_it_state =
+definition \<^marker>\<open>provenance ai_human\<close> "state_rel_it dfs_state dfs_it_state =
   (stack dfs_state = it_stack dfs_it_state \<and>
    DFS_state.return dfs_state = DFS_it_state.return dfs_it_state \<and>
    t_set (seen dfs_state) = seen_abstract (it_seen dfs_it_state))"
@@ -393,19 +393,19 @@ proof-
                   Graph.vset.set.set_empty)
 qed
 
-lemma DFS_it_simulates_DFS:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_simulates_DFS:
   "state_rel_it (DFS initial_state) (DFS_it initial_state_it)"
   using state_rel_it_holds[OF DFS_it_terminates[OF invar_it_initial] invar_it_initial rtranclp.rtrancl_refl
                               initial_state_it_rel initial_state_props(1,3)] .
 
 text \<open>The correctness of the original DFS carries over along the simulation.\<close>
 
-lemma DFS_it_correct_1_by_DFS:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_correct_1_by_DFS:
   assumes "DFS_it_state.return (DFS_it initial_state_it) = NotReachable"
   shows   "\<nexists>p. distinct p \<and> vwalk_bet (Graph.digraph_abs G) s p t"
   using DFS_correct_1 assms DFS_it_simulates_DFS by (simp add: state_rel_it_def)
 
-lemma DFS_it_correct_2_by_DFS:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_correct_2_by_DFS:
   assumes "DFS_it_state.return (DFS_it initial_state_it) = Reachable"
   shows "vwalk_bet (Graph.digraph_abs G) s (rev (it_stack (DFS_it initial_state_it))) t"
         "distinct (rev (it_stack (DFS_it initial_state_it)))"
@@ -456,7 +456,7 @@ proof(induction rule: skel.DFS_Iter_Skel_induct[OF assms])
              elim: skel.DFS_Iter_Skel_ret_1_conds skel.DFS_Iter_Skel_ret_2_conds)
 qed
 
-lemma DFS_it_correct_1_strong:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_correct_1_strong:
   assumes "DFS_it_state.return (DFS_it initial_state_it) = NotReachable"
   shows   "\<nexists>p. vwalk_bet (Graph.digraph_abs G) s p t"
 proof
@@ -478,12 +478,12 @@ proof
     by simp
 qed
 
-lemma DFS_it_correct_1:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_correct_1:
   assumes "DFS_it_state.return (DFS_it initial_state_it) = NotReachable"
   shows   "\<nexists>p. distinct p \<and> vwalk_bet (Graph.digraph_abs G) s p t"
   using DFS_it_correct_1_strong[OF assms] by blast
 
-lemma DFS_it_correct_2:
+lemma \<^marker>\<open>provenance ai_human\<close> DFS_it_correct_2:
   assumes "DFS_it_state.return (DFS_it initial_state_it) = Reachable"
   shows "vwalk_bet (Graph.digraph_abs G) s (rev (it_stack (DFS_it initial_state_it))) t"
         "distinct (rev (it_stack (DFS_it initial_state_it)))"

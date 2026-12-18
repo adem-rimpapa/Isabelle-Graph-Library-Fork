@@ -30,7 +30,7 @@ record ('stki, 'si, 'nbsi) DFS_it_imp_state =
 text \<open>The program only uses the imperative operations, and the code locale fixes nothing else and
       has no assumptions.\<close>
 
-locale imp_DFS_by_Iterator_code =
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_code =
   fixes stack_is_empty_imp :: "'stki \<Rightarrow> bool Heap"
     and stack_top_imp :: "'stki \<Rightarrow> 'v::heap Heap"
     and stack_push_imp :: "'stki \<Rightarrow> 'v \<Rightarrow> unit Heap"
@@ -78,7 +78,7 @@ definition \<^marker>\<open>provenance ai_human\<close> DFS_it_imperative' :: "'
 
 end
 
-locale imp_DFS_by_Iterator =
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator =
   stk: bounded_stack_imp where stack_abstract = stack_abstract +
   seen_imp: fixed_univ_set_basic_imp where U = U
       and fixed_univ_set_invar = seen_invar and fixed_univ_set_abstract = seen_abstract
@@ -103,7 +103,7 @@ locale imp_DFS_by_Iterator =
   and nbs_assn nbs_reset_imp
 begin
 
-sublocale DFS_by_Iterator
+sublocale \<^marker>\<open>provenance ai_human\<close> DFS_by_Iterator
   where empty = idm_empty and delete = idm_delete and insert = dls_insert and isin = dls_isin
   and t_set = dls_set and sel = dls_sel and update = idm_update and adjmap_inv = idm_invar
   and vset_empty = dls_empty and vset_delete = dls_delete and vset_inv = dls_invar
@@ -129,7 +129,7 @@ end
 
 section \<open>Combined Correctness Theorem\<close>
 
-locale imp_DFS_by_Iterator_thms =
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_thms =
   imp_DFS_by_Iterator +
   DFS_by_Iterator_thms
     where empty = idm_empty and delete = idm_delete and insert = dls_insert and isin = dls_isin
@@ -295,14 +295,14 @@ text \<open>The neighbourhood iterators are the cursors of a graph in CSR form w
       targets (@{locale csr_graph_imp}). The CSR programs are global, so the code part only fixes
       the imperative stack and seen set operations and has no assumptions.\<close>
 
-locale imp_DFS_by_Iterator_CSR = imp_DFS_by_Iterator_code
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_CSR = imp_DFS_by_Iterator_code
   where nbs_has_imp = csr_has_imp and nbs_current_imp = csr_current_imp
   and nbs_move_imp = csr_move_imp
 
 text \<open>For the correctness proof, the blocks of the CSR, read as lists, form the graph of the DFS.
       The caller supplies the cursor array at the starts of the blocks.\<close>
 
-locale imp_DFS_by_Iterator_CSR_thms =
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_CSR_thms =
   stk: bounded_stack_imp where stack_abstract = stack_abstract +
   seen_imp: fixed_univ_set_basic_imp where U = U
       and fixed_univ_set_invar = seen_invar and fixed_univ_set_abstract = seen_abstract
@@ -323,7 +323,7 @@ locale imp_DFS_by_Iterator_CSR_thms =
     and s_in_G: "s \<in> dVs {(u, E ! i) | u i. u < n \<and> B ! u \<le> i \<and> i < B ! Suc u}"
 begin
 
-sublocale imp_DFS_by_Iterator where nbs_invar = csr_invar and nbs_abstract = csr_abstract
+sublocale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator where nbs_invar = csr_invar and nbs_abstract = csr_abstract
   and nbs_current = csr_current and nbs_has = csr_has and nbs_iterated = csr_iterated
   and nbs_remaining = csr_remaining and nbs_move = csr_move and nbs_reset = csr_reset
   and K = "{..<n}" and nbs_assn = csr_assn and nbs_current_imp = csr_current_imp
@@ -342,7 +342,7 @@ proof-
     by (auto simp: Graph.digraph_abs_def dls_isin_def)
 qed
 
-sublocale imp_DFS_by_Iterator_thms where nbs_invar = csr_invar and nbs_abstract = csr_abstract
+sublocale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_thms where nbs_invar = csr_invar and nbs_abstract = csr_abstract
   and nbs_current = csr_current and nbs_has = csr_has and nbs_iterated = csr_iterated
   and nbs_remaining = csr_remaining and nbs_move = csr_move and nbs_reset = csr_reset
   and K = "{..<n}" and nbs_assn = csr_assn and nbs_current_imp = csr_current_imp
@@ -376,7 +376,7 @@ section \<open>Instantiation with a Graph Given by Edge Lists\<close>
 text \<open>The code: the stack is an array stack (@{theory Data_Structures.Imp_Array_Stack}) and the
       seen set is a Boolean array (@{theory Data_Structures.Imp_Bool_Set}).\<close>
 
-global_interpretation dfs_code: imp_DFS_by_Iterator_CSR ars_is_empty_imp ars_top_imp ars_push_imp
+global_interpretation \<^marker>\<open>provenance ai_human\<close> dfs_code: imp_DFS_by_Iterator_CSR ars_is_empty_imp ars_top_imp ars_push_imp
     ars_pop_imp bool_array_set_isin_imp bool_array_set_insert_imp
   defines dfs_csr_loop = dfs_code.DFS_it_imperative
     and dfs_csr = dfs_code.DFS_it_imperative'
@@ -402,7 +402,7 @@ text \<open>For the correctness proof, the endpoint lists have equal length, the
       \<open>n\<close> and there are no parallel edges. The functional CSR is the one built by
       @{locale csr_buildup}, with the heads as entries.\<close>
 
-locale imp_DFS_by_Iterator_edges =
+locale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_edges =
   fixes n :: nat and fs ts :: "nat list" and s t :: nat
   assumes ts_length: "length ts = length fs"
     and fs_bound: "i < length fs \<Longrightarrow> fs ! i < n" and ts_bound: "i < length fs \<Longrightarrow> ts ! i < n"
@@ -443,7 +443,7 @@ proof -
   finally show ?thesis .
 qed
 
-sublocale imp_DFS_by_Iterator_CSR_thms where cap = n and stack_invar = "ars_invar n"
+sublocale \<^marker>\<open>provenance ai_human\<close> imp_DFS_by_Iterator_CSR_thms where cap = n and stack_invar = "ars_invar n"
   and stack_abstract = ars_abstract and stack_empty = "ars_empty n 0" and stack_push = ars_push
   and stack_pop = ars_pop and stack_top = ars_top and stack_is_empty = ars_is_empty
   and stack_assn = ars_assn and stack_empty_imp = "ars_empty_imp n 0"
