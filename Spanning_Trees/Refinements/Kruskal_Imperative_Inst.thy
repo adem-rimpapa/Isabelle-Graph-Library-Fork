@@ -301,14 +301,14 @@ lemma Kruskal_Imperative_inst:
     "(\<lambda>e. set_of_pair (eps ! e)) ` set order = Pair_Graph_U_RBT_Inst.ugraph_abs G"
     "inj_on (\<lambda>e. set_of_pair (eps ! e)) (set order)"
     "distinct order" "Pair_Graph_U_RBT_Inst.vertices G \<subseteq> uf_universe n"
-  shows "Kruskal_Imperative_thms empty delete isin Tree2.set_tree sel update M.invar \<langle>\<rangle> vset_delete vset_inv
+  shows "Kruskal_imp empty delete isin Tree2.set_tree sel update M.invar \<langle>\<rangle> vset_delete vset_inv
     delete_rbt isin vset_inv RBT.union RBT.inter RBT.diff size Tree2.set_tree
     ufsi_union_size ufsi_in_same_set ufsi_init vset_insert \<langle>\<rangle> insert_rbt ufsi_set_of_sets uf_universe
     G n ((!) eps) sort_desc_qs ufsi_imp_union_size_c ufsi_imp_same_set
     lookup ufsi_uf_invar order ufsi_imp_init Array.nth qsort_desc
     is_ufsi_c (endpoints_assn_arr order eps) (cost_assn_arr order cs)"
-proof (intro Kruskal_Imperative_thms.intro Kruskal_thms.intro Kruskal.intro
-    Kruskal_thms_axioms.intro Kruskal_Imperative_thms_axioms.intro, goal_cases)
+proof (intro Kruskal_imp.intro Kruskal_thms.intro Kruskal.intro
+    Kruskal_thms_axioms.intro Kruskal_imp_axioms.intro, goal_cases)
   case 1
   then show ?case
     using Pair_Graph_U_RBT_Inst.Pair_Graph_U_Specs_axioms .
@@ -334,7 +334,7 @@ text \<open>The imperative Kruskal's algorithm. It takes an array holding the co
 definition kruskal_imp ::
   "rat array \<Rightarrow> (nat \<times> nat) array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> nat list Heap"
   where "kruskal_imp costs eps edges n =
-    Kruskal_Imperative.kruskal_imperative' n ufsi_imp_init ufsi_imp_union_size_c ufsi_imp_same_set
+    Kruskal_imp_code.kruskal_imperative' n ufsi_imp_init ufsi_imp_union_size_c ufsi_imp_same_set
       Array.nth qsort_desc costs eps edges"
 
 subsection \<open>Correctness\<close>
@@ -364,7 +364,7 @@ proof -
   note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def], of cs]
   show ?thesis
     unfolding kruskal_imp_def
-    by (rule ht_cons_prec[OF _ _ Kruskal_Imperative_thms.kruskal_imperative'_correct[OF inst,
+    by (rule ht_cons_prec[OF _ _ Kruskal_imp.kruskal_imperative'_correct[OF inst,
             where c = "(!) cs" and c_impl = costs and ep_impl = eps_impl and edges_array = edges]])
       (use assms(6,7) in \<open>sep_auto simp: cost_assn_arr_def endpoints_assn_arr_def\<close>)+
 qed
@@ -491,12 +491,12 @@ subsection \<open>Code Generation\<close>
 definition kruskal_imp_init ::
   "rat array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp Heap"
   where "kruskal_imp_init costs edges n =
-  Kruskal_Imperative.kruskal_initial_state_impl n ufsi_imp_init qsort_desc costs edges"
+  Kruskal_imp_code.kruskal_initial_state_impl n ufsi_imp_init qsort_desc costs edges"
 
 definition kruskal_imp_loop ::
   "(nat \<times> nat) array \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp Heap"
   where "kruskal_imp_loop =
-  Kruskal_Imperative.kruskal_imperative ufsi_imp_union_size_c ufsi_imp_same_set Array.nth"
+  Kruskal_imp_code.kruskal_imperative ufsi_imp_union_size_c ufsi_imp_same_set Array.nth"
 
 lemma kruskal_imp_init_code[code]:
   "kruskal_imp_init costs edges n = do {
@@ -505,7 +505,7 @@ lemma kruskal_imp_init_code[code]:
      Heap_Monad.return \<lparr> edge_array = edge_array, edge_ptr = 0, result_list = [], uf_impl = uf \<rparr>
    }"
   unfolding kruskal_imp_init_def
-  by (rule Kruskal_Imperative.kruskal_initial_state_impl_def)
+  by (rule Kruskal_imp_code.kruskal_initial_state_impl_def)
 
 lemma kruskal_imp_loop_code[code]:
   "kruskal_imp_loop eps state = do {
@@ -526,7 +526,7 @@ lemma kruskal_imp_loop_code[code]:
       else Heap_Monad.return state)
   }"
   unfolding kruskal_imp_loop_def
-  by (rule Kruskal_Imperative.kruskal_imperative.simps)
+  by (rule Kruskal_imp_code.kruskal_imperative.simps)
 
 lemma kruskal_imp_code[code]:
   "kruskal_imp costs eps edges n = do {
@@ -535,7 +535,7 @@ lemma kruskal_imp_code[code]:
      Heap_Monad.return (result_list state')
    }"
   by (simp add: kruskal_imp_def kruskal_imp_init_def kruskal_imp_loop_def
-      Kruskal_Imperative.kruskal_imperative'_def)
+      Kruskal_imp_code.kruskal_imperative'_def)
 
 lemmas [code] = ufsi_imp_same_set_def
 

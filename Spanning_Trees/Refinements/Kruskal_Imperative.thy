@@ -26,7 +26,7 @@ text \<open>The imperative state.
 record ('e, 'ui) kruskal_state_imp =
   edge_array :: "'e array" edge_ptr :: nat result_list :: "'e list" uf_impl :: 'ui
 
-locale Kruskal_Imperative =
+locale Kruskal_imp_code =
   fixes s :: 'i
     and uf_init_impl :: "'i \<Rightarrow> 'ui Heap"
     and uf_merge_impl :: "'ui \<Rightarrow> ('v::{linorder, heap}) \<Rightarrow> 'v \<Rightarrow> 'ui Heap"
@@ -98,11 +98,11 @@ text \<open>We assume imperative implementations of the union-find operations, t
   edges in \<open>order\<close> in-place and only reads the cost function. For example, \<open>c_impl\<close> can be an
   array of costs on the heap, indexed by the edges.\<close>
 
-locale Kruskal_Imperative_thms = Kruskal_thms
+locale Kruskal_imp = Kruskal_thms
   where lookup = "lookup :: 'adjmap \<Rightarrow> ('v::{linorder, heap}) \<Rightarrow> 'vset option"
     and uf_invar = "uf_invar :: 'u \<Rightarrow> 'i \<Rightarrow> bool"
     and order = "order :: ('e::{linorder, heap}) list" +
-  Kruskal_Imperative where uf_init_impl = "uf_init_impl :: 'i \<Rightarrow> 'ui Heap"
+  Kruskal_imp_code where uf_init_impl = "uf_init_impl :: 'i \<Rightarrow> 'ui Heap"
     and endpoints_impl = "endpoints_impl :: 'epi \<Rightarrow> 'e \<Rightarrow> ('v \<times> 'v) Heap"
     and sort_desc_impl = "sort_desc_impl :: 'ci \<Rightarrow> 'e array \<Rightarrow> 'e array Heap"
   for lookup uf_invar order uf_init_impl endpoints_impl sort_desc_impl +
