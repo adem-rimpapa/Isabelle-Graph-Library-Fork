@@ -14,7 +14,7 @@ text \<open>We obtain an imperative algorithm for minimum spanning forests by ru
 
 subsection \<open>The Imperative Locale\<close>
 
-context Kruskal_Imperative
+context Kruskal_Imperative_thms
 begin
 
 theorem kruskal_imperative'_min_correct:
@@ -103,7 +103,7 @@ proof -
   have sum_eq: "sum (\<lambda>e. - (?cs' ! e)) X = sum ((!) cs) X" if "X \<subseteq> set order" for X
     using that assms(6) by (intro sum.cong) auto
   note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def], of ?cs']
-  note rule = Kruskal_Imperative.kruskal_imperative'_min_correct[OF inst bound sort_eq,
+  note rule = Kruskal_Imperative_thms.kruskal_imperative'_min_correct[OF inst bound sort_eq,
       where c_impl = neg_costs and ep_impl = eps_impl and edges_array = edges]
   show ?thesis
     unfolding kruskal_imp_def

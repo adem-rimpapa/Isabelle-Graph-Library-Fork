@@ -19,17 +19,17 @@ text \<open>The imperative Kruskal's algorithm for minimum-weight spanning fores
 
 export_code kruskal_imp_min rat_of_int checking SML_imp Scala_imp
 
-text \<open>The code for each target is written to \<open>Kruskal_code_exports/Kruskal_Imp_Min_<target>\<close>
+text \<open>The code for each target is written to \<open>Kruskal_code_exports/Kruskal_Min_<target>\<close>
   next to this theory.\<close>
 
 ML \<open>
   val min_consts = [\<^const_name>\<open>kruskal_imp_min\<close>, \<^const_name>\<open>rat_of_int\<close>];
 
-  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "SML_imp" "Kruskal_Imp_Min_SML"
+  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "SML_imp" "Kruskal_Min_SML"
     "Kruskal_Imp_Min.sml";
-  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "Scala_imp" "Kruskal_Imp_Min_Scala"
+  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "Scala_imp" "Kruskal_Min_Scala"
     "Kruskal_Imp_Min.scala";
-  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "Go" "Kruskal_Imp_Min_Go" ""
+  write_machine_code \<^context> min_consts "Kruskal_Imp_Min" "Go" "Kruskal_Min_Go" ""
 \<close>
 
 end

@@ -19,7 +19,7 @@ text \<open>Kruskal's algorithm computes a minimum-weight spanning forest if it 
   Note that there are no assumptions on the signs of the costs \<open>c\<close>. The bound \<open>M\<close> is only needed
   for the proof, it is not used by the algorithm.\<close>
 
-context Kruskal
+context Kruskal_thms
 begin
 
 lemma kruskal_sort_eq:

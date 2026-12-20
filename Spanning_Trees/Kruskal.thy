@@ -83,7 +83,7 @@ qed
 
 end
 
-subsection \<open>The Locale\<close>
+subsection \<open>The Locales\<close>
 
 text \<open>The graph is given by the ADT \<open>Pair_Graph_U_Specs\<close> and is only used for stating
   the correctness theorems. The algorithm itself only uses the list of edges \<open>order\<close>, the
@@ -110,13 +110,6 @@ locale Kruskal =
   fixes G :: 'adjmap and order :: "'e list" and s :: 'i
     and endpoints :: "'e \<Rightarrow> 'v \<times> 'v"
     and sort_desc :: "('e \<Rightarrow> rat) \<Rightarrow> 'e list \<Rightarrow> 'e list"
-  assumes G_invar: "graph.pair_graph_u_invar G"
-    and order_is_G: "(\<lambda>e. set_of_pair (endpoints e)) ` set order = graph.ugraph_abs G"
-    and order_inj: "inj_on (\<lambda>e. set_of_pair (endpoints e)) (set order)"
-    and order_distinct: "distinct order"
-    and vertices_in_universe: "graph.vertices G \<subseteq> uf_set s"
-    and sort_desc_axioms: "sort_desc_axioms' sort_desc"
-    and edges_finite_sets: "edges.finite_sets"
 begin
 
 text \<open>The (abstract) undirected graph, and the (undirected) edge of the graph corresponding to
@@ -126,7 +119,7 @@ abbreviation "E \<equiv> graph.ugraph_abs G"
 
 abbreviation "set_of_edge \<equiv> \<lambda>e. set_of_pair (endpoints e)"
 
-subsubsection \<open>Instantiation of the Best-In-Greedy Algorithm\<close>
+subsubsection \<open>The Functional Kruskal Algorithm\<close>
 
 text \<open>The carrier and the independence function are only needed for the proofs.\<close>
 
@@ -134,6 +127,8 @@ definition "kruskal_carrier = edges.from_set (set order)"
 
 definition "kruskal_indep X =
   (to_set X \<subseteq> set order \<and> graph_abs.has_no_cycle E (set_of_edge ` to_set X))"
+
+definition "kruskal_indep_abs X = (X \<subseteq> set order \<and> graph_abs.has_no_cycle E (set_of_edge ` X))"
 
 text \<open>The wrapper of the result consists of the list of chosen edges and a union-find
   structure, whose sets are the connected components of the chosen edges (over the universe).
@@ -150,6 +145,28 @@ definition "kruskal_oracle e W = (\<not> in_same_set (snd W) (fst (endpoints e))
 
 definition "kruskal_wrapper_invar W =
   (uf_invar (snd W) s \<and> set_of_sets (snd W) = comps (uf_set s) (set_of_edge ` set (fst W)))"
+
+text \<open>The (functional) Kruskal algorithm is the Best-In-Greedy algorithm with the
+  union-find oracle.\<close>
+
+definition "kruskal c = BestInGreedy_exec.BestInGreedy_exec kruskal_oracle kruskal_wrapper_insert
+  (BestInGreedy_exec.initial_state' sort_desc kruskal_wrapper_empty c order)"
+
+text \<open>The result of Kruskal's algorithm is the list of chosen edges.\<close>
+
+abbreviation "kruskal_result c \<equiv> fst (result (kruskal c))"
+
+end
+
+locale Kruskal_thms = Kruskal +
+  assumes G_invar: "graph.pair_graph_u_invar G"
+    and order_is_G: "(\<lambda>e. set_of_pair (endpoints e)) ` set order = graph.ugraph_abs G"
+    and order_inj: "inj_on (\<lambda>e. set_of_pair (endpoints e)) (set order)"
+    and order_distinct: "distinct order"
+    and vertices_in_universe: "graph.vertices G \<subseteq> uf_set s"
+    and sort_desc_axioms: "sort_desc_axioms' sort_desc"
+    and edges_finite_sets: "edges.finite_sets"
+begin
 
 subsubsection \<open>Basic Properties of the Graph and the Edge List\<close>
 
@@ -343,7 +360,7 @@ proof-
   finally show ?thesis .
 qed
 
-subsubsection \<open>The Functional Kruskal Algorithm\<close>
+subsubsection \<open>Instantiation of the Best-In-Greedy Algorithm\<close>
 
 sublocale kruskal_greedy: BestInGreedy_exec where set_empty = set_empty and set_insert = set_insert
   and set_delete = set_delete and set_isin = set_isin and to_set = to_set and set_inv = set_inv
@@ -354,11 +371,6 @@ sublocale kruskal_greedy: BestInGreedy_exec where set_empty = set_empty and set_
   and wrapper_empty = kruskal_wrapper_empty
   by (unfold BestInGreedy_exec_def BestInGreedy_base_def)
     (auto intro!: BestInGreedy_exec_axioms.intro edges.Matroid_Specs_axioms kruskal_wrapper_axioms)
-
-text \<open>The (functional) Kruskal algorithm is the Best-In-Greedy algorithm with the
-  union-find oracle.\<close>
-
-definition "kruskal c = kruskal_greedy.BestInGreedy_exec (kruskal_greedy.initial_state' c order)"
 
 subsubsection \<open>Assumptions of the Best-In-Greedy Algorithm\<close>
 
@@ -408,8 +420,6 @@ qed (auto simp: kruskal_carrier_props kruskal_base_axioms sort_desc_axioms
     kruskal_indep_system_axioms kruskal_nonnegative assms kruskal_valid_order)
 
 subsubsection \<open>The Graphic Matroid on the Edge List\<close>
-
-definition "kruskal_indep_abs X = (X \<subseteq> set order \<and> graph_abs.has_no_cycle E (set_of_edge ` X))"
 
 lemma kruskal_carrier_abs: "edges.carrier_abs kruskal_carrier = set order"
   by (simp add: edges.carrier_abs_def kruskal_carrier_props)
@@ -520,10 +530,6 @@ proof-
 qed
 
 subsubsection \<open>Correctness of Kruskal's Algorithm\<close>
-
-text \<open>The result of Kruskal's algorithm is the list of chosen edges.\<close>
-
-abbreviation "kruskal_result c \<equiv> fst (result (kruskal c))"
 
 lemma kruskal_result_is_base:
   assumes "\<And>e. e \<in> set order \<Longrightarrow> c e \<ge> 0"

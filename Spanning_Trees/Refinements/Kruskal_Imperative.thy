@@ -26,68 +26,16 @@ text \<open>The imperative state.
 record ('e, 'ui) kruskal_state_imp =
   edge_array :: "'e array" edge_ptr :: nat result_list :: "'e list" uf_impl :: 'ui
 
-text \<open>We assume imperative implementations of the union-find operations, together with Hoare
-  triples relating them to their functional counterparts. They are only required to work on
-  union-find structures satisfying the invariant and on elements of the universe.
-
-  The endpoints of the edges are given by imperative data (of type \<open>'epi\<close>), which refines the
-  functional function \<open>endpoints\<close> via the assertion \<open>endpoints_assn\<close>. The endpoints of an edge
-  are obtained with \<open>endpoints_impl\<close>, which is only required to work on the edges in \<open>order\<close>.
-  For example, if edges are natural numbers, the endpoints can be stored in an array of pairs,
-  indexed by the edges.
-
-  As in \<open>BestInGreedy_Imperative\<close>, we additionally assume an imperative cost function
-  \<open>c_impl\<close> (of type \<open>'ci\<close>), which refines the functional cost function \<open>c\<close> via the assertion
-  \<open>cost_assn\<close>, and an imperative sorting function \<open>sort_desc_impl\<close>, which sorts an array of
-  edges in \<open>order\<close> in-place and only reads the cost function. For example, \<open>c_impl\<close> can be an
-  array of costs on the heap, indexed by the edges.\<close>
-
-locale Kruskal_Imperative = Kruskal
-  where lookup = "lookup :: 'adjmap \<Rightarrow> ('v::{linorder, heap}) \<Rightarrow> 'vset option"
-    and uf_invar = "uf_invar :: 'u \<Rightarrow> 'i \<Rightarrow> bool"
-    and order = "order :: ('e::{linorder, heap}) list"
-  for lookup uf_invar order +
-  fixes uf_assn :: "'u \<Rightarrow> 'ui \<Rightarrow> assn"
+locale Kruskal_Imperative =
+  fixes s :: 'i
     and uf_init_impl :: "'i \<Rightarrow> 'ui Heap"
-    and uf_merge_impl :: "'ui \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow> 'ui Heap"
+    and uf_merge_impl :: "'ui \<Rightarrow> ('v::{linorder, heap}) \<Rightarrow> 'v \<Rightarrow> 'ui Heap"
     and uf_in_same_set_impl :: "'ui \<Rightarrow> 'v \<Rightarrow> 'v \<Rightarrow> bool Heap"
-    and endpoints_assn :: "('e \<Rightarrow> 'v \<times> 'v) \<Rightarrow> 'epi \<Rightarrow> assn"
-    and endpoints_impl :: "'epi \<Rightarrow> 'e \<Rightarrow> ('v \<times> 'v) Heap"
-    and cost_assn :: "('e \<Rightarrow> rat) \<Rightarrow> 'ci \<Rightarrow> assn"
+    and endpoints_impl :: "'epi \<Rightarrow> ('e::{linorder, heap}) \<Rightarrow> ('v \<times> 'v) Heap"
     and sort_desc_impl :: "'ci \<Rightarrow> 'e array \<Rightarrow> 'e array Heap"
-  assumes uf_init_impl_rule[sep_heap_rules]:
-    "<emp> uf_init_impl s <uf_assn (uf_init s)>"
-  and uf_merge_impl_rule[sep_heap_rules]:
-    "\<lbrakk>uf_invar u s; x \<in> uf_set s; y \<in> uf_set s\<rbrakk> \<Longrightarrow>
-      <uf_assn u ui> uf_merge_impl ui x y <uf_assn (merge u x y)>"
-  and uf_in_same_set_impl_rule[sep_heap_rules]:
-    "\<lbrakk>uf_invar u s; x \<in> uf_set s; y \<in> uf_set s\<rbrakk> \<Longrightarrow>
-      <uf_assn u ui> uf_in_same_set_impl ui x y <\<lambda>r. uf_assn u ui * \<up>(r = in_same_set u x y)>"
-  and endpoints_impl_rule[sep_heap_rules]:
-    "e \<in> set order \<Longrightarrow>
-      <endpoints_assn endpoints ep_impl> endpoints_impl ep_impl e
-      <\<lambda>r. endpoints_assn endpoints ep_impl * \<up>(r = endpoints e)>"
-  and sort_desc_impl_rule[sep_heap_rules]:
-    "set es \<subseteq> set order \<Longrightarrow>
-      <cost_assn c c_impl * edges_array \<mapsto>\<^sub>a es> sort_desc_impl c_impl edges_array
-      <\<lambda>r. cost_assn c c_impl * edges_array \<mapsto>\<^sub>a sort_desc c es * \<up>(r = edges_array)>"
 begin
 
 subsection \<open>State\<close>
-
-text \<open>The array holds some list \<open>ys\<close>, whose suffix starting at the pointer is the list of
-  remaining edges. The prefix of \<open>ys\<close> (the edges already processed) is irrelevant.
-  The invariant of the union-find structure is preserved by merging any two vertices of the
-  universe, so it suffices to know that all remaining edges are edges of the graph.
-  The imperative endpoints data is not part of the state; it is passed to the main loop
-  separately, since it is only read.\<close>
-
-definition "kruskal_state_assn state si \<equiv>
-    (\<exists>\<^sub>Ays. edge_array si \<mapsto>\<^sub>a ys
-       * \<up>(edge_ptr si \<le> length ys \<and> drop (edge_ptr si) ys = carrier_list state))
-  * uf_assn (snd (result state)) (uf_impl si)
-  * \<up>(result_list si = fst (result state) \<and> uf_invar (snd (result state)) s
-      \<and> set (carrier_list state) \<subseteq> set order)"
 
 text \<open>The initial state is created from an array holding the list of edges and an imperative
   cost function. The array is sorted in-place, and then becomes the edge array.\<close>
@@ -130,7 +78,68 @@ definition "kruskal_imperative' c_impl ep_impl edges_array = do {
 
 lemmas [code] = kruskal_imperative.simps kruskal_initial_state_impl_def kruskal_imperative'_def
 
+end
+
 subsection \<open>Refinement of the Functional Algorithm\<close>
+
+text \<open>We assume imperative implementations of the union-find operations, together with Hoare
+  triples relating them to their functional counterparts. They are only required to work on
+  union-find structures satisfying the invariant and on elements of the universe.
+
+  The endpoints of the edges are given by imperative data (of type \<open>'epi\<close>), which refines the
+  functional function \<open>endpoints\<close> via the assertion \<open>endpoints_assn\<close>. The endpoints of an edge
+  are obtained with \<open>endpoints_impl\<close>, which is only required to work on the edges in \<open>order\<close>.
+  For example, if edges are natural numbers, the endpoints can be stored in an array of pairs,
+  indexed by the edges.
+
+  As in \<open>BestInGreedy_Imperative\<close>, we additionally assume an imperative cost function
+  \<open>c_impl\<close> (of type \<open>'ci\<close>), which refines the functional cost function \<open>c\<close> via the assertion
+  \<open>cost_assn\<close>, and an imperative sorting function \<open>sort_desc_impl\<close>, which sorts an array of
+  edges in \<open>order\<close> in-place and only reads the cost function. For example, \<open>c_impl\<close> can be an
+  array of costs on the heap, indexed by the edges.\<close>
+
+locale Kruskal_Imperative_thms = Kruskal_thms
+  where lookup = "lookup :: 'adjmap \<Rightarrow> ('v::{linorder, heap}) \<Rightarrow> 'vset option"
+    and uf_invar = "uf_invar :: 'u \<Rightarrow> 'i \<Rightarrow> bool"
+    and order = "order :: ('e::{linorder, heap}) list" +
+  Kruskal_Imperative where uf_init_impl = "uf_init_impl :: 'i \<Rightarrow> 'ui Heap"
+    and endpoints_impl = "endpoints_impl :: 'epi \<Rightarrow> 'e \<Rightarrow> ('v \<times> 'v) Heap"
+    and sort_desc_impl = "sort_desc_impl :: 'ci \<Rightarrow> 'e array \<Rightarrow> 'e array Heap"
+  for lookup uf_invar order uf_init_impl endpoints_impl sort_desc_impl +
+  fixes uf_assn :: "'u \<Rightarrow> 'ui \<Rightarrow> assn"
+    and endpoints_assn :: "('e \<Rightarrow> 'v \<times> 'v) \<Rightarrow> 'epi \<Rightarrow> assn"
+    and cost_assn :: "('e \<Rightarrow> rat) \<Rightarrow> 'ci \<Rightarrow> assn"
+  assumes uf_init_impl_rule[sep_heap_rules]:
+    "<emp> uf_init_impl s <uf_assn (uf_init s)>"
+  and uf_merge_impl_rule[sep_heap_rules]:
+    "\<lbrakk>uf_invar u s; x \<in> uf_set s; y \<in> uf_set s\<rbrakk> \<Longrightarrow>
+      <uf_assn u ui> uf_merge_impl ui x y <uf_assn (merge u x y)>"
+  and uf_in_same_set_impl_rule[sep_heap_rules]:
+    "\<lbrakk>uf_invar u s; x \<in> uf_set s; y \<in> uf_set s\<rbrakk> \<Longrightarrow>
+      <uf_assn u ui> uf_in_same_set_impl ui x y <\<lambda>r. uf_assn u ui * \<up>(r = in_same_set u x y)>"
+  and endpoints_impl_rule[sep_heap_rules]:
+    "e \<in> set order \<Longrightarrow>
+      <endpoints_assn endpoints ep_impl> endpoints_impl ep_impl e
+      <\<lambda>r. endpoints_assn endpoints ep_impl * \<up>(r = endpoints e)>"
+  and sort_desc_impl_rule[sep_heap_rules]:
+    "set es \<subseteq> set order \<Longrightarrow>
+      <cost_assn c c_impl * edges_array \<mapsto>\<^sub>a es> sort_desc_impl c_impl edges_array
+      <\<lambda>r. cost_assn c c_impl * edges_array \<mapsto>\<^sub>a sort_desc c es * \<up>(r = edges_array)>"
+begin
+
+text \<open>The array holds some list \<open>ys\<close>, whose suffix starting at the pointer is the list of
+  remaining edges. The prefix of \<open>ys\<close> (the edges already processed) is irrelevant.
+  The invariant of the union-find structure is preserved by merging any two vertices of the
+  universe, so it suffices to know that all remaining edges are edges of the graph.
+  The imperative endpoints data is not part of the state; it is passed to the main loop
+  separately, since it is only read.\<close>
+
+definition "kruskal_state_assn state si \<equiv>
+    (\<exists>\<^sub>Ays. edge_array si \<mapsto>\<^sub>a ys
+       * \<up>(edge_ptr si \<le> length ys \<and> drop (edge_ptr si) ys = carrier_list state))
+  * uf_assn (snd (result state)) (uf_impl si)
+  * \<up>(result_list si = fst (result state) \<and> uf_invar (snd (result state)) s
+      \<and> set (carrier_list state) \<subseteq> set order)"
 
 lemma order_endpoints_in_universe[simp]:
   "e \<in> set order \<Longrightarrow> fst (endpoints e) \<in> uf_set s"
