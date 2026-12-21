@@ -357,24 +357,9 @@ end
 
 subsection \<open>Arithmetic on distances\<close>
 
-lemma enat_plus_one_eq[simp]: "(x::enat) + 1 = enat (Suc n) \<longleftrightarrow> x = enat n"
-  by (cases x) (auto simp: one_enat_def)
+text \<open>The arithmetic lemmas on distances are in the theory \<open>enat_misc\<close>.\<close>
 
-lemma enat_plus_one[simp]: "enat d + 1 = enat (Suc d)"
-  by (simp add: one_enat_def)
-
-lemma enat_Suc_not_zero[simp]: "enat (Suc n) \<noteq> 0" "0 \<noteq> enat (Suc n)"
-  by (simp_all add: zero_enat_def)
-
-lemma enat_le_not_infinity: "(x::enat) \<le> enat d \<Longrightarrow> x \<noteq> \<infinity>"
-  by (cases x) auto
-
-lemma enat_next: "\<lbrakk>(x::enat) \<le> enat (Suc d); \<not> x \<le> enat d\<rbrakk> \<Longrightarrow> x = enat (Suc d)"
-  by (cases x) auto
-
-lemma enat_skip_two:
-  "\<lbrakk>enat d \<le> x; x \<noteq> enat d; x \<noteq> enat (Suc d)\<rbrakk> \<Longrightarrow> enat (Suc (Suc d)) \<le> (x::enat)"
-  by (cases x) auto
+declare enat_plus_one_eq[simp] enat_plus_one[simp] enat_Suc_not_zero[simp]
 
 subsection \<open>The proofs\<close>
 

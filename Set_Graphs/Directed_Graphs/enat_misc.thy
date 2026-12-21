@@ -65,4 +65,36 @@ proof \<^marker>\<open>provenance ai\<close> -
   qed
 qed
 
+provenance ai
+
+text \<open>Arithmetic on finite distances that are counted by \<open>enat (Suc n)\<close> rather than by
+  \<open>eSuc (enat n)\<close>. In this form, the lemmas are only useful where the simplification of
+  \<open>enat (Suc n)\<close> to \<open>eSuc (enat n)\<close> declared above is switched off, so they are proved with it
+  switched off, and they are not simplification rules.\<close>
+
+declare eSuc_enat[symmetric, simp del]
+
+lemma enat_plus_one_eq: "(x::enat) + 1 = enat (Suc n) \<longleftrightarrow> x = enat n"
+  by (cases x) (auto simp: one_enat_def)
+
+lemma enat_plus_one: "enat d + 1 = enat (Suc d)"
+  by (simp add: one_enat_def)
+
+lemma enat_Suc_not_zero: "enat (Suc n) \<noteq> 0" "0 \<noteq> enat (Suc n)"
+  by (simp_all add: zero_enat_def)
+
+lemma enat_le_not_infinity: "(x::enat) \<le> enat d \<Longrightarrow> x \<noteq> \<infinity>"
+  by (cases x) auto
+
+lemma enat_next: "\<lbrakk>(x::enat) \<le> enat (Suc d); \<not> x \<le> enat d\<rbrakk> \<Longrightarrow> x = enat (Suc d)"
+  by (cases x) auto
+
+lemma enat_skip_two:
+  "\<lbrakk>enat d \<le> x; x \<noteq> enat d; x \<noteq> enat (Suc d)\<rbrakk> \<Longrightarrow> enat (Suc (Suc d)) \<le> (x::enat)"
+  by (cases x) auto
+
+declare eSuc_enat[symmetric, simp]
+
+provenance human
+
 end
