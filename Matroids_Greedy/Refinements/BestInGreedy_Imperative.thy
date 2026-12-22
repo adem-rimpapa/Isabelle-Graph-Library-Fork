@@ -197,7 +197,7 @@ section \<open>Combined Correctness Theorem\<close>
 (* We add the assumptions that are needed for the correctness of the functional algorithm 
    and its correspondence to BestInGreedy_exec. *)
 
-locale BestInGreedy_Imperative_thms = BestInGreedy_Imperative +
+locale BestInGreedy_Imperative_thms = BestInGreedy_Imperative + BestInGreedy_exec_thms +
   assumes local_indep_oracle_correct:
     "\<And> S x. wrapper_invar S \<Longrightarrow> indep' (remove_wrapper S) \<Longrightarrow> subseteq (remove_wrapper S) carrier \<Longrightarrow>
          \<not> x \<in> to_set (remove_wrapper S) \<Longrightarrow> x \<in> to_set carrier

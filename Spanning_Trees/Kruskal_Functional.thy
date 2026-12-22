@@ -232,7 +232,7 @@ global_interpretation orcl: Oracle
     and local_indep_oracle= orcl.local_indep_oracle
   done
 
-global_interpretation Kruskal_Greedy: BestInGreedy_exec
+global_interpretation Kruskal_Greedy: BestInGreedy_exec_thms
   where set_empty = "\<langle>\<rangle>" and set_insert = insert_rbt and set_delete = delete_rbt 
     and set_inv = "vset_inv::(('v::linorder \<times> 'v) rbt \<Rightarrow> bool)" and
     set_isin = isin and to_set = "Tree2.set_tree" and union = "RBT.union" and inter = "RBT.inter" and diff = "RBT.diff" and
@@ -252,8 +252,8 @@ global_interpretation Kruskal_Greedy: BestInGreedy_exec
     and   kruskal_init' = Kruskal_Greedy.initial_state'
     and indep' = "Kruskal_Greedy.indep'"
     and to_ordinary = Kruskal_Greedy.to_ordinary
-  apply (subst BestInGreedy_exec_def, subst BestInGreedy_base_def)
-  by(auto intro!: BestInGreedy_exec_axioms.intro 
+  apply (subst BestInGreedy_exec_thms_def, subst BestInGreedy_exec_def, subst BestInGreedy_base_def)
+  by(auto intro!: BestInGreedy_exec_thms_axioms.intro 
       simp add: Matroid_Specs_Inst.Matroid_Specs_axioms Pair_Graph_RBT.set.Set_axioms
       dfs.Graph.vset.set.invar_insert set.invar_empty)
 

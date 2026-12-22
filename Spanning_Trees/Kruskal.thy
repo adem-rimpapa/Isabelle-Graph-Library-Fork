@@ -149,8 +149,16 @@ definition "kruskal_wrapper_invar W =
 text \<open>The (functional) Kruskal algorithm is the Best-In-Greedy algorithm with the
   union-find oracle.\<close>
 
-definition "kruskal c = BestInGreedy_exec.BestInGreedy_exec kruskal_oracle kruskal_wrapper_insert
-  (BestInGreedy_exec.initial_state' sort_desc kruskal_wrapper_empty c order)"
+sublocale kruskal_greedy: BestInGreedy_exec where set_empty = set_empty and set_insert = set_insert
+  and set_delete = set_delete and set_isin = set_isin and to_set = to_set and set_inv = set_inv
+  and union = union and inter = inter and diff = diff and cardinality = cardinality
+  and carrier = kruskal_carrier and indep_fn = kruskal_indep and sort_desc = sort_desc
+  and local_indep_oracle = kruskal_oracle and remove_wrapper = kruskal_remove_wrapper
+  and wrapper_invar = kruskal_wrapper_invar and wrapper_insert = kruskal_wrapper_insert
+  and wrapper_empty = kruskal_wrapper_empty
+  by (unfold BestInGreedy_exec_def BestInGreedy_base_def) (rule edges.Matroid_Specs_axioms)
+
+definition "kruskal c = kruskal_greedy.BestInGreedy_exec (kruskal_greedy.initial_state' c order)"
 
 text \<open>The result of Kruskal's algorithm is the list of chosen edges.\<close>
 
@@ -362,15 +370,15 @@ qed
 
 subsubsection \<open>Instantiation of the Best-In-Greedy Algorithm\<close>
 
-sublocale kruskal_greedy: BestInGreedy_exec where set_empty = set_empty and set_insert = set_insert
+sublocale kruskal_greedy: BestInGreedy_exec_thms where set_empty = set_empty and set_insert = set_insert
   and set_delete = set_delete and set_isin = set_isin and to_set = to_set and set_inv = set_inv
   and union = union and inter = inter and diff = diff and cardinality = cardinality
   and carrier = kruskal_carrier and indep_fn = kruskal_indep and sort_desc = sort_desc
   and local_indep_oracle = kruskal_oracle and remove_wrapper = kruskal_remove_wrapper
   and wrapper_invar = kruskal_wrapper_invar and wrapper_insert = kruskal_wrapper_insert
   and wrapper_empty = kruskal_wrapper_empty
-  by (unfold BestInGreedy_exec_def BestInGreedy_base_def)
-    (auto intro!: BestInGreedy_exec_axioms.intro edges.Matroid_Specs_axioms kruskal_wrapper_axioms)
+  by (unfold BestInGreedy_exec_thms_def BestInGreedy_exec_def BestInGreedy_base_def)
+    (auto intro!: BestInGreedy_exec_thms_axioms.intro edges.Matroid_Specs_axioms kruskal_wrapper_axioms)
 
 subsubsection \<open>Assumptions of the Best-In-Greedy Algorithm\<close>
 

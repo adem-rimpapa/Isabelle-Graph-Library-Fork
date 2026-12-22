@@ -19,13 +19,6 @@ fixes local_indep_oracle::"'a \<Rightarrow> 'wrps \<Rightarrow> bool"
   and  wrapper_invar::"'wrps \<Rightarrow> bool"
   and wrapper_insert::"'a::linorder \<Rightarrow> 'wrps \<Rightarrow> 'wrps"
   and wrapper_empty::"'wrps"
-assumes wrapper_axioms:
-  "\<And> S x. wrapper_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> indep_fn (set_insert x (remove_wrapper S))
-     \<Longrightarrow> wrapper_invar (wrapper_insert x S)"
-  "\<And> S. wrapper_invar S \<Longrightarrow> set_inv (remove_wrapper S)"
-  "\<And> S x. wrapper_invar S \<Longrightarrow> remove_wrapper (wrapper_insert x S) = set_insert x (remove_wrapper S)"
-  "set_empty = remove_wrapper wrapper_empty"
-  "wrapper_invar wrapper_empty"
 begin
 
 definition "to_ordinary (state::('a, 'wrps) best_in_greedy_state) = \<lparr>carrier_list = carrier_list state, result = remove_wrapper (result state) \<rparr>"
@@ -59,6 +52,19 @@ definition "initial_state' c order = \<lparr>carrier_list = (sort_desc c order),
 
 
 lemmas [code] = initial_state'_def BestInGreedy_exec.simps
+
+end
+
+locale BestInGreedy_exec_thms = BestInGreedy_exec +
+assumes wrapper_axioms:
+  "\<And> S x. wrapper_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> indep_fn (set_insert x (remove_wrapper S))
+     \<Longrightarrow> wrapper_invar (wrapper_insert x S)"
+  "\<And> S. wrapper_invar S \<Longrightarrow> set_inv (remove_wrapper S)"
+  "\<And> S x. wrapper_invar S \<Longrightarrow> remove_wrapper (wrapper_insert x S) = set_insert x (remove_wrapper S)"
+  "set_empty = remove_wrapper wrapper_empty"
+  "wrapper_invar wrapper_empty"
+begin
+
 context 
   assumes local_indep_oracle:
     "\<And> S x. wrapper_invar S \<Longrightarrow> indep' (remove_wrapper S) \<Longrightarrow> subseteq (remove_wrapper S) carrier \<Longrightarrow>
