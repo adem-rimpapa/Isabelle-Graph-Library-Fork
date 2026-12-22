@@ -194,8 +194,9 @@ end
 
 section \<open>Combined Correctness Theorem\<close>
 
-(* We add the assumptions that are needed for the correctness of the functional algorithm 
-   and its correspondence to BestInGreedy_exec. *)
+(* We add the assumptions that are needed for the correctness of the functional algorithm
+   and its correspondence to BestInGreedy_exec. The wrapper axioms are inherited from
+   BestInGreedy_exec_thms. *)
 
 locale BestInGreedy_Imperative_thms = BestInGreedy_Imperative + BestInGreedy_exec_thms +
   assumes local_indep_oracle_correct:
