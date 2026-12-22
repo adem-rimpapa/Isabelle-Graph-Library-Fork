@@ -350,7 +350,8 @@ proof \<^marker>\<open>provenance ai\<close> -
       Pair_Graph_U_RBT.vertices_def2[OF inv] G.neighbourhood_def
     using Kruskal_Graphs_Matroids_proofs.edges_invar_imp_graph_invar(2)[OF assms(1) G_arefl] sub
     by (cases "lookup ?G x") (auto simp: Kruskal_E_to_G_def edges_to_graph_def dest: S_C.choose)
-  have "dfs.DFS_axioms TYPE(_) ?G (fst e)" if "fst e \<in> dVs ?D"
+  have "DFS.DFS_axioms isin t_set adj_inv vset_empty vset_inv lookup ?G (fst e)"
+    if "fst e \<in> dVs ?D"
     using inv that
     unfolding dfs.DFS_axioms_def Pair_Graph_U_RBT.pair_graph_u_invar_def
     by (simp add: adj_inv_def)
