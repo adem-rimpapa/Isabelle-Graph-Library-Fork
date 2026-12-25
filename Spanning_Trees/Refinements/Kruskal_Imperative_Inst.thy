@@ -357,7 +357,8 @@ lemma kruskal_imp_correct_rbt_graph:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp costs eps_impl edges n
-     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a sort_desc_qs ((!) cs) order
+       * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = n - 1 \<and> k \<le> n - 1
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
@@ -438,7 +439,8 @@ text \<open>The final correctness theorem. The graph is given by the list of edg
   endpoints \<open>eps ! e\<close> of each edge \<open>e\<close>. It has to be simple: edges have two different endpoints,
   and different edges have different sets of endpoints. For nonnegative costs \<open>cs ! e\<close>, Kruskal's
   algorithm computes a maximum-weight spanning forest of the graph. The arrays of costs and
-  endpoints are only read. The chosen edges are the first \<open>k\<close> entries of the returned array.\<close>
+  endpoints are only read, and the array of edges is sorted in-place by descending costs. The
+  chosen edges are the first \<open>k\<close> entries of the returned array.\<close>
 
 theorem kruskal_imp_correct:
   fixes order :: "nat list" and eps :: "(nat \<times> nat) list" and cs :: "rat list"
@@ -450,7 +452,8 @@ theorem kruskal_imp_correct:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp costs eps_impl edges n
-     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a sort_desc_qs ((!) cs) order
+       * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = n - 1 \<and> k \<le> n - 1
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest ((\<lambda>e. set_of_pair (eps ! e)) ` set order)

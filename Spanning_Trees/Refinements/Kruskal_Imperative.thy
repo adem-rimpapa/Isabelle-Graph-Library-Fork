@@ -192,15 +192,16 @@ lemma result_upd_rule:
 
 subsubsection \<open>The State\<close>
 
-text \<open>The array holds some list \<open>ys\<close>, whose suffix starting at the pointer is the list of
-  remaining edges. The prefix of \<open>ys\<close> (the edges already processed) is irrelevant.
+text \<open>The edge array \<open>ea\<close> holds the list \<open>es\<close>, whose suffix starting at the pointer is the list of
+  remaining edges. The main loop only reads the edge array, so \<open>ea\<close> and \<open>es\<close> do not change. They are
+  parameters of the assertion, so that the caller still knows the content of its array afterwards.
   The invariant of the union-find structure is preserved by merging any two vertices of the
   universe, so it suffices to know that all remaining edges are edges of the graph.
   The data of the endpoints is not part of the state, since it is only read.\<close>
 
-definition "kruskal_state_assn state si \<equiv>
-    (\<exists>\<^sub>Ays. edge_array si \<mapsto>\<^sub>a ys
-       * \<up>(edge_ptr si \<le> length ys \<and> drop (edge_ptr si) ys = carrier_list state))
+definition "kruskal_state_assn ea es state si \<equiv>
+    ea \<mapsto>\<^sub>a es
+  * \<up>(edge_array si = ea \<and> edge_ptr si \<le> length es \<and> drop (edge_ptr si) es = carrier_list state)
   * result_assn (fst (result state)) (result_array si)
   * uf_assn (snd (result state)) (uf_impl si)
   * \<up>(result_size si = length (fst (result state)) \<and> uf_invar (snd (result state)) s
@@ -213,7 +214,8 @@ lemma set_sort_desc_order: "set (sort_desc c order) = set order"
 lemma kruskal_initial_state_rule[sep_heap_rules]:
   "<cost_assn c c_impl * edges_array \<mapsto>\<^sub>a order>
      kruskal_initial_state_impl c_impl edges_array
-   <\<lambda>si. cost_assn c c_impl * kruskal_state_assn (kruskal_greedy.initial_state' c order) si>"
+   <\<lambda>si. cost_assn c c_impl
+     * kruskal_state_assn edges_array (sort_desc c order) (kruskal_greedy.initial_state' c order) si>"
   unfolding kruskal_initial_state_impl_def kruskal_greedy.initial_state'_def kruskal_state_assn_def
   by (sep_auto heap: result_new_rule
       simp: uf.uf_init_invar count_invar_init set_sort_desc_order kruskal_wrapper_empty_def)
@@ -225,9 +227,9 @@ lemma drop_eq_Cons_conv:
   by (metis Cons_nth_drop_Suc drop_all leI list.distinct(1) list.inject)
 
 lemma kruskal_imperative_rule[sep_heap_rules]:
-  "<endpoints_assn * kruskal_state_assn state statei>
+  "<endpoints_assn * kruskal_state_assn ea es state statei>
      kruskal_imperative statei
-   <\<lambda>ri. endpoints_assn * kruskal_state_assn (kruskal_greedy.BestInGreedy_exec state) ri>"
+   <\<lambda>ri. endpoints_assn * kruskal_state_assn ea es (kruskal_greedy.BestInGreedy_exec state) ri>"
 proof (induction arbitrary: state statei rule: kruskal_imperative.fixp_induct)
   case 1
   then show ?case by simp
@@ -238,9 +240,9 @@ next
   case (3 f)
 
   note IH = "3.IH"[of "\<lparr>carrier_list = cl, result = (R, uf)\<rparr>"
-                     "\<lparr>edge_array = ea, edge_ptr = p, result_array = ra, result_size = k,
+                     "\<lparr>edge_array = ea', edge_ptr = p, result_array = ra, result_size = k,
                        uf_impl = ui\<rparr>"
-                     for cl R uf ea p ra k ui]
+                     for cl R uf ea' p ra k ui]
   note IH[sep_heap_rules] = IH[unfolded kruskal_state_assn_def, simplified, rule_format]
 
   let "<?P> ?body <\<lambda>r. ?post (kruskal_greedy.BestInGreedy_exec state) r>" = ?case
@@ -276,26 +278,29 @@ next
 qed
 
 text \<open>The imperative algorithm returns an array holding the edges computed by the functional
-  algorithm, and their number.\<close>
+  algorithm, and their number. The caller's array holds the sorted list of edges afterwards.\<close>
 
 lemma kruskal_imperative'_rule[sep_heap_rules]:
   "<cost_assn c c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a order>
      kruskal_imperative' c_impl edges_array
-   <\<lambda>(Ra, k). cost_assn c c_impl * endpoints_assn * result_assn (kruskal_result c) Ra
+   <\<lambda>(Ra, k). cost_assn c c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a sort_desc c order
+     * result_assn (kruskal_result c) Ra
      * \<up>(k = length (kruskal_result c)) * true>"
   unfolding kruskal_imperative'_def kruskal_def
   by (sep_auto simp: kruskal_state_assn_def)
 
 subsection \<open>Correctness\<close>
 
-text \<open>The chosen edges are the first \<open>k\<close> entries of the returned array.\<close>
+text \<open>The chosen edges are the first \<open>k\<close> entries of the returned array. The edge array is sorted
+  in-place, and otherwise left unchanged.\<close>
 
 theorem kruskal_imperative'_correct:
   assumes "\<And>e. e \<in> set order \<Longrightarrow> c e \<ge> 0"
   shows
     "<cost_assn c c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a order>
        kruskal_imperative' c_impl edges_array
-     <\<lambda>(Ra, k). cost_assn c c_impl * endpoints_assn * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). cost_assn c c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a sort_desc c order
+       * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = max_edges \<and> k \<le> max_edges
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest E (set_of_edge ` set (take k rs))

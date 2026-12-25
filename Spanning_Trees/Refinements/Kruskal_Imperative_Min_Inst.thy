@@ -23,7 +23,8 @@ theorem kruskal_imperative'_min_correct:
   shows
     "<cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a order>
        kruskal_imperative' c_impl edges_array
-     <\<lambda>(Ra, k). cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn
+       * edges_array \<mapsto>\<^sub>a sort_desc (\<lambda>e. - c e) order * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = max_edges \<and> k \<le> max_edges
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest E (set_of_edge ` set (take k rs))
@@ -35,6 +36,21 @@ theorem kruskal_imperative'_min_correct:
 end
 
 subsection \<open>Sorting by Shifted Keys\<close>
+
+text \<open>The result of \<open>sort_desc_qs\<close> only depends on the keys of the elements of the list.\<close>
+
+lemma sort_desc_qs_cong:
+  assumes "\<And>x. x \<in> set xs \<Longrightarrow> c x = c' x"
+  shows "sort_desc_qs c xs = sort_desc_qs c' xs"
+proof -
+  have "insort_key (\<lambda>e. (c e, e)) x ys = insort_key (\<lambda>e. (c' e, e)) x ys"
+    if "c x = c' x" "\<forall>y \<in> set ys. c y = c' y" for x ys
+    using that by (induction ys) auto
+  hence "sort_key (\<lambda>e. (c e, e)) xs = sort_key (\<lambda>e. (c' e, e)) xs"
+    using assms by (induction xs) auto
+  thus ?thesis
+    by (simp add: sort_desc_qs_def)
+qed
 
 text \<open>Shifting all keys by the same amount does not change the result of \<open>sort_desc_qs\<close>.\<close>
 
@@ -86,7 +102,8 @@ lemma kruskal_imp_neg_correct_rbt_graph:
   shows
     "<neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp neg_costs eps_impl edges n
-     <\<lambda>(Ra, k). neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps
+       * edges \<mapsto>\<^sub>a sort_desc_qs (\<lambda>e. - (cs ! e)) order * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = n - 1 \<and> k \<le> n - 1
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
@@ -103,6 +120,8 @@ proof -
   have sort_eq: "sort_desc_qs (\<lambda>e. - (- (?cs' ! e))) order =
       sort_desc_qs (\<lambda>e. M - (- (?cs' ! e))) order"
     using sort_desc_qs_shift[of M "(!) ?cs'" order] by simp
+  have sorted_eq: "sort_desc_qs ((!) ?cs') order = sort_desc_qs (\<lambda>e. - (cs ! e)) order"
+    using assms(6) by (intro sort_desc_qs_cong) simp
   have sum_eq: "sum (\<lambda>e. - (?cs' ! e)) X = sum ((!) cs) X" if "X \<subseteq> set order" for X
     using that assms(6) by (intro sum.cong) auto
   note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def],
@@ -112,7 +131,7 @@ proof -
   show ?thesis
     unfolding kruskal_imp_def
     by (rule ht_cons_prec[OF _ _ rule])
-      (use assms(6) in \<open>sep_auto simp: cost_assn_arr_def endpoints_assn_arr_def sum_eq\<close>)+
+      (use assms(6) in \<open>sep_auto simp: cost_assn_arr_def endpoints_assn_arr_def sum_eq sorted_eq\<close>)+
 qed
 
 lemma kruskal_imp_min_correct_rbt_graph:
@@ -126,7 +145,8 @@ lemma kruskal_imp_min_correct_rbt_graph:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp_min costs eps_impl edges n
-     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps
+       * edges \<mapsto>\<^sub>a sort_desc_qs (\<lambda>e. - (cs ! e)) order * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = n - 1 \<and> k \<le> n - 1
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
@@ -142,7 +162,8 @@ subsubsection \<open>Correctness w.r.t. the Arrays\<close>
 
 text \<open>The final correctness theorem for minimum spanning forests. The assumptions are the same
   as for the maximum version (\<open>kruskal_imp_correct\<close>), except that the costs may be arbitrary.
-  The result is compared with all spanning forests of the graph.\<close>
+  The result is compared with all spanning forests of the graph. The array of edges is sorted
+  in-place by ascending costs (i.e. by descending negated costs).\<close>
 
 theorem kruskal_imp_min_correct:
   fixes order :: "nat list" and eps :: "(nat \<times> nat) list" and cs :: "rat list"
@@ -153,7 +174,8 @@ theorem kruskal_imp_min_correct:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp_min costs eps_impl edges n
-     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps
+       * edges \<mapsto>\<^sub>a sort_desc_qs (\<lambda>e. - (cs ! e)) order * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
          length rs = n - 1 \<and> k \<le> n - 1
        \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest ((\<lambda>e. set_of_pair (eps ! e)) ` set order)
