@@ -273,8 +273,8 @@ instance rat :: heap ..
 definition "cost_assn_arr es cs c c_impl =
   c_impl \<mapsto>\<^sub>a cs * \<up>(c = (!) cs \<and> (\<forall>e \<in> set es. e < length cs))"
 
-definition "endpoints_assn_arr es eps ep ep_impl =
-  ep_impl \<mapsto>\<^sub>a eps * \<up>(ep = (!) eps \<and> (\<forall>e \<in> set es. e < length eps))"
+definition "endpoints_assn_arr es eps ep_impl =
+  ep_impl \<mapsto>\<^sub>a eps * \<up>(\<forall>e \<in> set es. e < length eps)"
 
 lemma qsort_desc_cost_rule:
   "set xs \<subseteq> set es \<Longrightarrow>
@@ -285,14 +285,17 @@ lemma qsort_desc_cost_rule:
 
 lemma nth_endpoints_rule:
   "e \<in> set es \<Longrightarrow>
-    <endpoints_assn_arr es eps ep ep_impl> Array.nth ep_impl e
-    <\<lambda>r. endpoints_assn_arr es eps ep ep_impl * \<up>(r = ep e)>"
+    <endpoints_assn_arr es eps ep_impl> Array.nth ep_impl e
+    <\<lambda>r. endpoints_assn_arr es eps ep_impl * \<up>(r = eps ! e)>"
   unfolding endpoints_assn_arr_def by sep_auto
 
 lemma sort_desc_axioms_sort_desc_qs: "sort_desc_axioms' sort_desc_qs"
   by (simp add: sort_desc_axioms_def sort_desc_qs_props)
 
 subsection \<open>The Instantiation\<close>
+
+text \<open>The vertices are the natural numbers below \<open>n\<close>, so at most \<open>n - 1\<close> edges are chosen. The
+  array for the chosen edges is initialised with \<open>0\<close>.\<close>
 
 lemma Kruskal_Imperative_inst:
   fixes G :: "(nat \<times> (nat rbt)) rbt" and order :: "nat list"
@@ -304,9 +307,9 @@ lemma Kruskal_Imperative_inst:
   shows "Kruskal_imp empty delete isin Tree2.set_tree sel update M.invar \<langle>\<rangle> vset_delete vset_inv
     delete_rbt isin vset_inv RBT.union RBT.inter RBT.diff size Tree2.set_tree
     ufsi_union_size ufsi_in_same_set ufsi_init vset_insert \<langle>\<rangle> insert_rbt ufsi_set_of_sets uf_universe
-    G n ((!) eps) sort_desc_qs ufsi_imp_union_size_c ufsi_imp_same_set
-    lookup ufsi_uf_invar order ufsi_imp_init Array.nth qsort_desc
-    is_ufsi_c (endpoints_assn_arr order eps) (cost_assn_arr order cs)"
+    G n ((!) eps) sort_desc_qs (n - 1) ufsi_imp_union_size_c ufsi_imp_same_set
+    lookup ufsi_uf_invar order ufsi_imp_init (Array.nth eps_impl) qsort_desc
+    is_ufsi_c (endpoints_assn_arr order eps eps_impl) (cost_assn_arr order cs)"
 proof (intro Kruskal_imp.intro Kruskal_thms.intro Kruskal.intro
     Kruskal_thms_axioms.intro Kruskal_imp_axioms.intro, goal_cases)
   case 1
@@ -328,14 +331,15 @@ qed (auto simp: assms sort_desc_axioms_sort_desc_qs Indep_System_Specs.finite_se
 
 text \<open>The imperative Kruskal's algorithm. It takes an array holding the costs of the edges, an
   array holding the endpoints of the edges, an array holding the edges of the graph (which are
-  indices into the other two arrays), and the number of vertices. It returns the list of chosen
-  edges.\<close>
+  indices into the other two arrays), and the number \<open>n\<close> of vertices. It returns an array of size
+  \<open>n - 1\<close> and the number \<open>k\<close> of chosen edges. The chosen edges are the first \<open>k\<close> entries of the
+  array, in the order in which they are chosen.\<close>
 
 definition kruskal_imp ::
-  "rat array \<Rightarrow> (nat \<times> nat) array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> nat list Heap"
+  "rat array \<Rightarrow> (nat \<times> nat) array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> (nat array \<times> nat) Heap"
   where "kruskal_imp costs eps edges n =
-    Kruskal_imp_code.kruskal_imperative' n ufsi_imp_init ufsi_imp_union_size_c ufsi_imp_same_set
-      Array.nth qsort_desc costs eps edges"
+    Kruskal_imp_code.kruskal_imperative' n (n - 1) 0 ufsi_imp_init ufsi_imp_union_size_c
+      ufsi_imp_same_set (Array.nth eps) qsort_desc costs edges"
 
 subsection \<open>Correctness\<close>
 
@@ -353,19 +357,22 @@ lemma kruskal_imp_correct_rbt_graph:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp costs eps_impl edges n
-     <\<lambda>r. costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * \<up>(set r \<subseteq> set order
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = n - 1 \<and> k \<le> n - 1
+       \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
-           ((\<lambda>e. set_of_pair (eps ! e)) ` set r)
+           ((\<lambda>e. set_of_pair (eps ! e)) ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and>
             graph_abs.has_no_cycle (Pair_Graph_U_RBT_Inst.ugraph_abs G)
               ((\<lambda>e. set_of_pair (eps ! e)) ` X) \<longrightarrow>
-            sum ((!) cs) X \<le> sum ((!) cs) (set r))) * true>"
+            sum ((!) cs) X \<le> sum ((!) cs) (set (take k rs))))) * true>"
 proof -
-  note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def], of cs]
+  note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def],
+      of eps_impl cs]
   show ?thesis
     unfolding kruskal_imp_def
     by (rule ht_cons_prec[OF _ _ Kruskal_imp.kruskal_imperative'_correct[OF inst,
-            where c = "(!) cs" and c_impl = costs and ep_impl = eps_impl and edges_array = edges]])
+            where c = "(!) cs" and c_impl = costs and edges_array = edges]])
       (use assms(6,7) in \<open>sep_auto simp: cost_assn_arr_def endpoints_assn_arr_def\<close>)+
 qed
 
@@ -431,7 +438,7 @@ text \<open>The final correctness theorem. The graph is given by the list of edg
   endpoints \<open>eps ! e\<close> of each edge \<open>e\<close>. It has to be simple: edges have two different endpoints,
   and different edges have different sets of endpoints. For nonnegative costs \<open>cs ! e\<close>, Kruskal's
   algorithm computes a maximum-weight spanning forest of the graph. The arrays of costs and
-  endpoints are only read.\<close>
+  endpoints are only read. The chosen edges are the first \<open>k\<close> entries of the returned array.\<close>
 
 theorem kruskal_imp_correct:
   fixes order :: "nat list" and eps :: "(nat \<times> nat) list" and cs :: "rat list"
@@ -443,13 +450,15 @@ theorem kruskal_imp_correct:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp costs eps_impl edges n
-     <\<lambda>r. costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * \<up>(set r \<subseteq> set order
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = n - 1 \<and> k \<le> n - 1
+       \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest ((\<lambda>e. set_of_pair (eps ! e)) ` set order)
-           ((\<lambda>e. set_of_pair (eps ! e)) ` set r)
+           ((\<lambda>e. set_of_pair (eps ! e)) ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and>
             graph_abs.has_no_cycle ((\<lambda>e. set_of_pair (eps ! e)) ` set order)
               ((\<lambda>e. set_of_pair (eps ! e)) ` X) \<longrightarrow>
-            sum ((!) cs) X \<le> sum ((!) cs) (set r))) * true>"
+            sum ((!) cs) X \<le> sum ((!) cs) (set (take k rs))))) * true>"
 proof -
   let ?es = "map ((!) eps) order"
   let ?G = "graph_of_edges ?es"
@@ -491,18 +500,20 @@ subsection \<open>Code Generation\<close>
 definition kruskal_imp_init ::
   "rat array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp Heap"
   where "kruskal_imp_init costs edges n =
-  Kruskal_imp_code.kruskal_initial_state_impl n ufsi_imp_init qsort_desc costs edges"
+  Kruskal_imp_code.kruskal_initial_state_impl n (n - 1) 0 ufsi_imp_init qsort_desc costs edges"
 
 definition kruskal_imp_loop ::
   "(nat \<times> nat) array \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp \<Rightarrow> (nat, ufsi_imp) kruskal_state_imp Heap"
-  where "kruskal_imp_loop =
-  Kruskal_imp_code.kruskal_imperative ufsi_imp_union_size_c ufsi_imp_same_set Array.nth"
+  where "kruskal_imp_loop eps =
+  Kruskal_imp_code.kruskal_imperative ufsi_imp_union_size_c ufsi_imp_same_set (Array.nth eps)"
 
 lemma kruskal_imp_init_code[code]:
   "kruskal_imp_init costs edges n = do {
      edge_array \<leftarrow> qsort_desc costs edges;
+     result_array \<leftarrow> Array.new (n - 1) 0;
      uf \<leftarrow> ufsi_imp_init n;
-     Heap_Monad.return \<lparr> edge_array = edge_array, edge_ptr = 0, result_list = [], uf_impl = uf \<rparr>
+     Heap_Monad.return \<lparr> edge_array = edge_array, edge_ptr = 0, result_array = result_array,
+       result_size = 0, uf_impl = uf \<rparr>
    }"
   unfolding kruskal_imp_init_def
   by (rule Kruskal_imp_code.kruskal_initial_state_impl_def)
@@ -516,8 +527,9 @@ lemma kruskal_imp_loop_code[code]:
         b \<leftarrow> ufsi_imp_same_set (uf_impl state) (fst uv) (snd uv);
         (if \<not> b then do {
            uf \<leftarrow> ufsi_imp_union_size_c (uf_impl state) (fst uv) (snd uv);
+           Array.upd (result_size state) e (result_array state);
            kruskal_imp_loop eps (state
-             \<lparr>edge_ptr := edge_ptr state + 1, result_list := e # result_list state,
+             \<lparr>edge_ptr := edge_ptr state + 1, result_size := result_size state + 1,
               uf_impl := uf\<rparr>)
          }
          else
@@ -532,7 +544,7 @@ lemma kruskal_imp_code[code]:
   "kruskal_imp costs eps edges n = do {
      state \<leftarrow> kruskal_imp_init costs edges n;
      state' \<leftarrow> kruskal_imp_loop eps state;
-     Heap_Monad.return (result_list state')
+     Heap_Monad.return (result_array state', result_size state')
    }"
   by (simp add: kruskal_imp_def kruskal_imp_init_def kruskal_imp_loop_def
       Kruskal_imp_code.kruskal_imperative'_def)
@@ -547,6 +559,13 @@ definition rat_of_int :: "int \<Rightarrow> rat" where
 
 subsection \<open>Examples\<close>
 
+text \<open>The chosen edges as a list, for the examples.\<close>
+
+definition "chosen_edges r = do {
+  rs \<leftarrow> Array.freeze (fst r);
+  Heap_Monad.return (take (snd r) rs)
+}"
+
 text \<open>Edge \<open>e\<close> has the endpoints \<open>example_endpoints ! e\<close> and the cost \<open>example_costs ! e\<close>.\<close>
 
 definition "example_endpoints = [(0::nat, 1::nat), (0, 2), (1, 2), (1, 3), (2, 3), (3, 4), (2, 4)]"
@@ -557,7 +576,8 @@ definition "kruskal_example = do {
   costs \<leftarrow> Array.of_list example_costs;
   eps \<leftarrow> Array.of_list example_endpoints;
   edges \<leftarrow> Array.of_list [0..<7];
-  kruskal_imp costs eps edges 5
+  r \<leftarrow> kruskal_imp costs eps edges 5;
+  chosen_edges r
 }"
 
 ML_val \<open>@{code kruskal_example} ()\<close>
@@ -577,7 +597,8 @@ definition "kruskal_example_20 = do {
   costs \<leftarrow> Array.of_list example_costs_20;
   eps \<leftarrow> Array.of_list example_endpoints_20;
   edges \<leftarrow> Array.of_list [0..<20];
-  kruskal_imp costs eps edges 10
+  r \<leftarrow> kruskal_imp costs eps edges 10;
+  chosen_edges r
 }"
 
 ML_val \<open>@{code kruskal_example_20} ()\<close>

@@ -21,15 +21,16 @@ theorem kruskal_imperative'_min_correct:
   assumes "\<And>e. e \<in> set order \<Longrightarrow> c e \<le> M"
     and "sort_desc (\<lambda>e. - c e) order = sort_desc (\<lambda>e. M - c e) order"
   shows
-    "<cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn endpoints ep_impl * edges_array \<mapsto>\<^sub>a order>
-       kruskal_imperative' c_impl ep_impl edges_array
-     <\<lambda>r. cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn endpoints ep_impl * \<up>(
-         set r \<subseteq> set order
-       \<and> graph_abs.is_spanning_forest E (set_of_edge ` set r)
+    "<cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn * edges_array \<mapsto>\<^sub>a order>
+       kruskal_imperative' c_impl edges_array
+     <\<lambda>(Ra, k). cost_assn (\<lambda>e. - c e) c_impl * endpoints_assn * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = max_edges \<and> k \<le> max_edges
+       \<and> set (take k rs) \<subseteq> set order
+       \<and> graph_abs.is_spanning_forest E (set_of_edge ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and> graph_abs.is_spanning_forest E (set_of_edge ` X) \<longrightarrow>
-            sum c (set r) \<le> sum c X)) * true>"
+            sum c (set (take k rs)) \<le> sum c X))) * true>"
   by (rule ht_cons_post_prec[OF kruskal_imperative'_rule])
-    (sep_auto simp: kruskal_min_weight[OF assms])
+    (sep_auto simp: result_assn_def kruskal_min_weight[OF assms])
 
 end
 
@@ -63,7 +64,7 @@ text \<open>The cost array is copied and negated, and the imperative Kruskal's a
   the negated costs.\<close>
 
 definition kruskal_imp_min ::
-  "rat array \<Rightarrow> (nat \<times> nat) array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> nat list Heap"
+  "rat array \<Rightarrow> (nat \<times> nat) array \<Rightarrow> nat array \<Rightarrow> nat \<Rightarrow> (nat array \<times> nat) Heap"
   where "kruskal_imp_min costs eps edges n = do {
     cs \<leftarrow> Array.freeze costs;
     neg_costs \<leftarrow> Array.of_list (map uminus cs);
@@ -85,13 +86,15 @@ lemma kruskal_imp_neg_correct_rbt_graph:
   shows
     "<neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp neg_costs eps_impl edges n
-     <\<lambda>r. neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps * \<up>(set r \<subseteq> set order
+     <\<lambda>(Ra, k). neg_costs \<mapsto>\<^sub>a map uminus cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = n - 1 \<and> k \<le> n - 1
+       \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
-           ((\<lambda>e. set_of_pair (eps ! e)) ` set r)
+           ((\<lambda>e. set_of_pair (eps ! e)) ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and>
             graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
               ((\<lambda>e. set_of_pair (eps ! e)) ` X) \<longrightarrow>
-            sum ((!) cs) (set r) \<le> sum ((!) cs) X)) * true>"
+            sum ((!) cs) (set (take k rs)) \<le> sum ((!) cs) X))) * true>"
 proof -
   let ?cs' = "map uminus cs"
   define M where "M = Max (Set.insert 0 ((!) cs ` set order))"
@@ -102,9 +105,10 @@ proof -
     using sort_desc_qs_shift[of M "(!) ?cs'" order] by simp
   have sum_eq: "sum (\<lambda>e. - (?cs' ! e)) X = sum ((!) cs) X" if "X \<subseteq> set order" for X
     using that assms(6) by (intro sum.cong) auto
-  note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def], of ?cs']
+  note inst = Kruskal_Imperative_inst[OF assms(1-4) assms(5)[folded uf_universe_def],
+      of eps_impl ?cs']
   note rule = Kruskal_imp.kruskal_imperative'_min_correct[OF inst bound sort_eq,
-      where c_impl = neg_costs and ep_impl = eps_impl and edges_array = edges]
+      where c_impl = neg_costs and edges_array = edges]
   show ?thesis
     unfolding kruskal_imp_def
     by (rule ht_cons_prec[OF _ _ rule])
@@ -122,13 +126,15 @@ lemma kruskal_imp_min_correct_rbt_graph:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp_min costs eps_impl edges n
-     <\<lambda>r. costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * \<up>(set r \<subseteq> set order
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = n - 1 \<and> k \<le> n - 1
+       \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
-           ((\<lambda>e. set_of_pair (eps ! e)) ` set r)
+           ((\<lambda>e. set_of_pair (eps ! e)) ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and>
             graph_abs.is_spanning_forest (Pair_Graph_U_RBT_Inst.ugraph_abs G)
               ((\<lambda>e. set_of_pair (eps ! e)) ` X) \<longrightarrow>
-            sum ((!) cs) (set r) \<le> sum ((!) cs) X)) * true>"
+            sum ((!) cs) (set (take k rs)) \<le> sum ((!) cs) X))) * true>"
   unfolding kruskal_imp_min_def
   by (sep_auto heap: kruskal_imp_neg_correct_rbt_graph[OF assms])
 
@@ -147,13 +153,15 @@ theorem kruskal_imp_min_correct:
   shows
     "<costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * edges \<mapsto>\<^sub>a order>
        kruskal_imp_min costs eps_impl edges n
-     <\<lambda>r. costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * \<up>(set r \<subseteq> set order
+     <\<lambda>(Ra, k). costs \<mapsto>\<^sub>a cs * eps_impl \<mapsto>\<^sub>a eps * (\<exists>\<^sub>Ars. Ra \<mapsto>\<^sub>a rs * \<up>(
+         length rs = n - 1 \<and> k \<le> n - 1
+       \<and> set (take k rs) \<subseteq> set order
        \<and> graph_abs.is_spanning_forest ((\<lambda>e. set_of_pair (eps ! e)) ` set order)
-           ((\<lambda>e. set_of_pair (eps ! e)) ` set r)
+           ((\<lambda>e. set_of_pair (eps ! e)) ` set (take k rs))
        \<and> (\<forall>X. X \<subseteq> set order \<and>
             graph_abs.is_spanning_forest ((\<lambda>e. set_of_pair (eps ! e)) ` set order)
               ((\<lambda>e. set_of_pair (eps ! e)) ` X) \<longrightarrow>
-            sum ((!) cs) (set r) \<le> sum ((!) cs) X)) * true>"
+            sum ((!) cs) (set (take k rs)) \<le> sum ((!) cs) X))) * true>"
 proof -
   let ?es = "map ((!) eps) order"
   let ?G = "graph_of_edges ?es"
@@ -186,7 +194,8 @@ definition "kruskal_min_example = do {
   costs \<leftarrow> Array.of_list example_costs;
   eps \<leftarrow> Array.of_list example_endpoints;
   edges \<leftarrow> Array.of_list [0..<7];
-  kruskal_imp_min costs eps edges 5
+  r \<leftarrow> kruskal_imp_min costs eps edges 5;
+  chosen_edges r
 }"
 
 ML_val \<open>@{code kruskal_min_example} ()\<close>
@@ -198,7 +207,8 @@ definition "kruskal_min_example_20 = do {
   costs \<leftarrow> Array.of_list example_costs_20;
   eps \<leftarrow> Array.of_list example_endpoints_20;
   edges \<leftarrow> Array.of_list [0..<20];
-  kruskal_imp_min costs eps edges 10
+  r \<leftarrow> kruskal_imp_min costs eps edges 10;
+  chosen_edges r
 }"
 
 ML_val \<open>@{code kruskal_min_example_20} ()\<close>

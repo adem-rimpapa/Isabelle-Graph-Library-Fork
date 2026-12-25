@@ -42,7 +42,10 @@ record ('a, 'wrpsi) best_in_greedy_state_imp =
    wrapper_impl_invar, which is independent of wrapper_invar from BestInGreedy_exec. 
    (wrapper_invar is only preserved by the insertions that are done by the algorithm, which
    depends on the correctness of the independence oracle.) The implementation invariant has to 
-   hold for the empty result and has to be preserved by inserting any element of the carrier. *)
+   hold for the empty result and has to be preserved by inserting any element of the carrier that
+   is accepted by the oracle, since the algorithm only inserts such elements. The insertion also
+   only has to work for such elements. This allows, e.g., storing the result in an array whose
+   size is a bound on the size of the independent sets. *)
 
 locale BestInGreedy_Imperative = BestInGreedy_exec 
   where wrapper_empty = "wrapper_empty :: 'wrps" 
@@ -57,11 +60,12 @@ locale BestInGreedy_Imperative = BestInGreedy_exec
     and sort_desc_impl :: "'ci \<Rightarrow> 'a array \<Rightarrow> 'a array Heap"
   assumes wrapper_impl_invar_empty: "wrapper_impl_invar wrapper_empty"
   and wrapper_impl_invar_insert: 
-    "wrapper_impl_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> wrapper_impl_invar (wrapper_insert x S)"
+    "wrapper_impl_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> local_indep_oracle x S \<Longrightarrow>
+      wrapper_impl_invar (wrapper_insert x S)"
   and wrapper_empty_impl_rule[sep_heap_rules]: 
     "<emp> wrapper_empty_impl <wrapper_assn wrapper_empty>"
   and wrapper_insert_impl_rule[sep_heap_rules]: 
-    "wrapper_impl_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow>
+    "wrapper_impl_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> local_indep_oracle x S \<Longrightarrow>
       <wrapper_assn S Si> wrapper_insert_impl x Si <wrapper_assn (wrapper_insert x S)>"
   and local_indep_oracle_impl_rule[sep_heap_rules]: 
     "wrapper_impl_invar S \<Longrightarrow> x \<in> to_set carrier \<Longrightarrow> 
